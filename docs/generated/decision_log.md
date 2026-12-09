@@ -230,3 +230,22 @@
 - Step: 5
 - Decision: Normalize `createdAt` and `lastModified` inside `graph.js` during node record hydration.
 - Rationale: Timeline and community-by-date logic compare JavaScript dates directly; old exports can contain numeric or numeric-string timestamps that need canonical ISO conversion at the compatibility boundary.
+
+
+## Decision Log Entry
+- Task ID: hf-account-login-and-project-recommendation
+- Step: 1
+- Decision: COMPLETED
+- Rationale: Task bootstrapped through AgentKit pipeline: Support Hugging Face OAuth and token login, combine recent in-app interactions with HF user activity and trending models for weighted recommendations without showing algorithm text in UI
+
+## Decision Log Entry
+- Task ID: hf-account-login-and-project-recommendation
+- Step: 2
+- Decision: Support both Hugging Face OAuth 2.0 (PKCE) and Access Token login in pure frontend via `hfApiClient.js` and `hfAccountStore.js`.
+- Rationale: Allows immediate deployment and remote testing as a static build without requiring a separate backend daemon, while supporting both one-click token testing and OAuth 2.0 PKCE redirects.
+
+## Decision Log Entry
+- Task ID: hf-account-login-and-project-recommendation
+- Step: 3
+- Decision: Combine rolling time-windowed in-app interactions with Hugging Face account activity and live Hugging Face trending models inside `recommendationEngine.js`, keeping all scoring/logic invisible in the UI.
+- Rationale: Satisfies personalized tag/domain + trending weighted recommendations while keeping the user interface clean and free of any recommendation logic explanations, weights, or score labels.

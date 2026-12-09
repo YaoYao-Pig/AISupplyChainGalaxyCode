@@ -11,6 +11,7 @@ import WelcomePage from './welcome';
 import GalaxyPage from './galaxy/galaxyPage.jsx';
 import DocsPage from './DocsPage.jsx';
 import i18n from './galaxy/utils/i18n.js';
+import hfAccountStore from './galaxy/store/hfAccountStore.js';
 
 function renderApp() {
   render(
@@ -23,4 +24,8 @@ function renderApp() {
   );
 }
 
-i18n.init().then(renderApp).catch(renderApp);
+hfAccountStore.init()
+  .catch(function () { return null; })
+  .then(function () { return i18n.init(); })
+  .then(renderApp)
+  .catch(renderApp);
