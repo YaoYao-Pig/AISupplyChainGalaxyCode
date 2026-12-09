@@ -6,6 +6,7 @@ import complianceStore from './store/licenseComplianceStore.js';
 import timelineStore from './store/timelineStore.js';
 import detailModel from './nodeDetails/nodeDetailsStore.js';
 import InsightsListWindowViewModel from './windows/InsightsListWindowViewModel.js';
+import hfAccountStore from './store/hfAccountStore.js';
 import i18n from './utils/i18n.js';
 
 const scene = require('./store/sceneStore.js');
@@ -21,7 +22,8 @@ module.exports = require('maco')((x) => {
     isCoreHighlighted: false,
     isCommunityView: false,
     isTaskTypeView: false,
-    isRiskHeatmap: false
+    isRiskHeatmap: false,
+    hfState: hfAccountStore.getState()
   };
 
   x.componentDidMount = function() {
@@ -30,6 +32,7 @@ module.exports = require('maco')((x) => {
     appEvents.simulationStatusUpdate.on(updateSimulationStatus);
     appEvents.cls.on(handleCls);
     appEvents.timelineChanged.on(handleTimelineUpdate);
+    hfAccountStore.on('changed', handleHfStateChange);
     i18n.onChange(handleLanguageChange);
   };
 
@@ -38,7 +41,12 @@ module.exports = require('maco')((x) => {
     appEvents.simulationStatusUpdate.off(updateSimulationStatus);
     appEvents.timelineChanged.off(handleTimelineUpdate);
     appEvents.cls.off(handleCls);
+    hfAccountStore.off('changed', handleHfStateChange);
     i18n.offChange(handleLanguageChange);
+  };
+
+  const handleHfStateChange = (nextHfState) => {
+    x.setState({ hfState: nextHfState });
   };
 
   const handleLanguageChange = () => x.forceUpdate();
@@ -304,7 +312,76 @@ module.exports = require('maco')((x) => {
     );
   }
 
+  function renderRecommendSection() {
+    const hfState = x.state.hfState || hfAccountStore.getState();
+    if (!hfState.isAuthenticated || !hfState.user) {
+      return (
+        <div className='left-sidebar-section-body'>
+          <div className='sidebar-intro-card'>
+            <p>{i18n.t('hf.rec.loginPrompt')}</p>
+          </div>
+          <button
+            type='button'
+            onClick={() => hfAccountStore.openLoginModal()}
+            className='analysis-btn'
+          >
+            {i18n.t('hf.signIn')}
+          </button>
+        </div>
+      );
+    }
+
+    const previewItems = (hfState.recommendations || []).slice(0, 5);
+
+    return (
+      <div className='left-sidebar-section-body'>
+        <div className='hf-sidebar-user-card'>
+          <span className='hf-sidebar-username'>@{hfState.user.username}</span>
+          <button
+            type='button'
+            className='hf-sidebar-signout'
+            onClick={() => hfAccountStore.logout()}
+          >
+            {i18n.t('hf.signOut')}
+          </button>
+        </div>
+
+        <button
+          type='button'
+          onClick={() => appEvents.showRecommendationWindow.fire()}
+          className='analysis-btn'
+        >
+          {i18n.t('hf.rec.openWindow')}
+        </button>
+
+        {previewItems.length > 0 ? (
+          <div className='hf-sidebar-preview-list'>
+            {previewItems.map(function (item) {
+              return (
+                <div
+                  key={item.key}
+                  className='hf-sidebar-preview-item'
+                  onClick={function () {
+                    if (item.inGalaxy && item.nodeId !== null && item.nodeId !== undefined) {
+                      appEvents.selectNode.fire(item.nodeId);
+                    } else if (item.hfUrl && typeof window !== 'undefined') {
+                      window.open(item.hfUrl, '_blank', 'noopener,noreferrer');
+                    }
+                  }}
+                >
+                  <span className='hf-sidebar-preview-name' title={item.name}>{item.name}</span>
+                  {item.inGalaxy ? <span className='hf-rec-galaxy-badge'>{i18n.t('hf.rec.inGalaxyBadge')}</span> : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   function renderPanelContent(sectionId) {
+    if (sectionId === 'recommend') return renderRecommendSection();
     if (sectionId === 'insight') return renderInsightSection();
     if (sectionId === 'view') return renderViewSection();
     if (sectionId === 'license') return renderLicenseSection();
@@ -314,6 +391,7 @@ module.exports = require('maco')((x) => {
   x.render = function() {
     const sections = [
       { id: 'guide', label: i18n.t('leftSidebar.tab.guide'), title: i18n.t('leftSidebar.featureGuide.title') },
+      { id: 'recommend', label: i18n.t('hf.recommendationsShort'), title: i18n.t('hf.recommendations') },
       { id: 'insight', label: i18n.t('leftSidebar.tab.insight'), title: i18n.t('leftSidebar.section.dataInsight') },
       { id: 'view', label: i18n.t('leftSidebar.tab.view'), title: i18n.t('leftSidebar.section.viewSwitch') },
       { id: 'license', label: i18n.t('leftSidebar.tab.license'), title: i18n.t('leftSidebar.section.license') }

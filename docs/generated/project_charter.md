@@ -1,8 +1,8 @@
 # AISupplyChainGalaxyCode AgentKit Project Charter
 
-- Task ID: repair-export-pipeline-regressions
-- Mission: Repair export pipeline regressions
-- Goal: Fix export-script-driven regressions affecting sidebar license display, conflict highlighting, and timeline behavior without breaking the existing graph UI.
+- Task ID: hf-account-login-and-project-recommendation
+- Mission: hf-account-login-and-project-recommendation
+- Goal: Support Hugging Face OAuth and token login, combine recent in-app interactions with HF user activity and trending models for weighted recommendations without showing algorithm text in UI
 
 ## Scope
 Reusable runtime, configs, docs

@@ -1,5 +1,7 @@
 import React from 'react';
 import LanguageSwitcher from './galaxy/LanguageSwitcher.jsx';
+import HfAccountBar from './galaxy/HfAccountBar.jsx';
+import HfLoginModal from './galaxy/HfLoginModal.jsx';
 import i18n from './galaxy/utils/i18n.js';
 
 const globalCss = `
@@ -249,12 +251,14 @@ export default class WelcomePage extends React.Component {
         <div className='home-topbar' style={styles.topbar}>
           <div style={styles.brand}>{i18n.t('welcome.brand')}</div>
           <div style={styles.navWrap}>
+            <HfAccountBar isHome={true} />
             <LanguageSwitcher />
             <a className='home-nav-link' href='#/docs' style={styles.navLink}>{i18n.t('welcome.nav.docs')}</a>
             <a className='home-nav-link' href='#/galaxy/my_model_galaxy?cx=0&cy=0&cz=0&l=1' style={styles.navLink}>{i18n.t('welcome.nav.explore')}</a>
             <a className='home-nav-link' href='https://github.com/YaoYao-Pig/AISupplyChainGalaxyCode' target='_blank' rel='noopener noreferrer' style={styles.navLink}>{i18n.t('welcome.nav.github')}</a>
           </div>
         </div>
+        <HfLoginModal />
 
         <div className='home-main' style={styles.main}>
           <div className='home-card' style={styles.hero}>

@@ -43,6 +43,11 @@
 
 这个文件对外暴露的 API 很关键，很多上层功能都把它当底层能力源。
 
+### `hfApiClient.js` 与 `recommendationEngine.js`
+
+- `hfApiClient.js`：封装 Hugging Face 账号认证（Access Token 校验与 OAuth 2.0 PKCE 授权回调）、用户已有交互拉取（Likes / 个人模型）以及当前 Hugging Face 热门趋势模型拉取。
+- `recommendationEngine.js`：无 UI 依赖的纯推荐计算服务，结合用户一定时间窗口内的交互标签/领域偏好与当前热门趋势模型进行加权排序，并与星系图节点映射关联。
+
 ## 3. Store 层
 
 ### `sceneStore.js`
@@ -69,6 +74,7 @@
 - `edgeFilterStore.js`：边类型筛选。
 - `minimapStore.js`：小地图数据。
 - `hover.js`、`rippleAnimationStore.js` 等：交互体验辅助状态。
+- `hfAccountStore.js`：管理 Hugging Face 登录会话、星系内近期交互行为记录以及推荐列表状态同步。
 
 ## 4. Runtime 层
 

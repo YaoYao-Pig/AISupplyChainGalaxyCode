@@ -1,27 +1,18 @@
 # Handoff Note
 
-- Task ID: repair-export-pipeline-regressions
+- Task ID: hf-account-login-and-project-recommendation
 - Status: COMPLETED
 
 ## Summary
-Repaired the export-driven data contract drift that was breaking three features at once: sidebar license display, conflict highlighting, and timeline filtering. Existing broken exports are now normalized at load time, and future exports are aligned back to the frontend's expected `nodeData`, `license`, and timeline date shapes.
+Implemented Hugging Face account authentication (Access Token + OAuth 2.0 PKCE) and personalized project recommendations on branch `feat/hf-recommendation`:
+- Added `hfDomainClassifier.js`, `hfApiClient.js`, `recommendationEngine.js`, and `hfAccountStore.js` adhering strictly to `utils <- service <- store <- windows/views` module boundaries.
+- Recorded recent user interactions in Model Galaxy within a rolling time window and combined them with the logged-in user's Hugging Face likes/projects and current Hugging Face trending models for weighted recommendation ranking.
+- Built `HfAccountBar`, `HfLoginModal`, left-sidebar recommendation section, and `RecommendationWindow` with clean bilingual (`zh`/`en`) UI containing no recommendation algorithm or logic text.
 
-## Changed Files
-- `src/galaxy/service/graph.js`
-- `src/galaxy/utils/resolveNodeLicense.js`
-- `hf-data/convert_script.js`
-- `docs/generated/task_model.md`
-- `docs/generated/decision_log.md`
-- `docs/generated/handoff_note.md`
+## Follow-ups
+- Optional: configure a production `hfOAuthClientId` in `src/config.js` once a Hugging Face OAuth App is registered for the production callback URL (users can also enter a Client ID in the OAuth tab or sign in immediately with an `hf_...` Access Token).
 
-## Verification
-- `npm run check:vibe` -> PASS
-- Full export rerun and browser-side manual verification were not run in this environment.
-
-## Rollback
-- Revert the changes in `src/galaxy/service/graph.js`, `src/galaxy/utils/resolveNodeLicense.js`, and `hf-data/convert_script.js` to return to the previous export/consumption behavior.
-
-## Remaining Risks
-- Existing exported datasets that were generated with the broken script should now load, but a fresh export is still recommended to restore the canonical on-disk format.
-- Any external tools that consumed the object-shaped `nodeData.json` written by the broken exporter would need to adjust back to the array contract after re-exporting.
-
+## Existing Project Constraints
+- Preserve current React/WebGL business code under `src/galaxy/`
+- Bootstrap each new task through `tools/agentkit/run_task.py` before implementation
+- Keep popup behavior, stores, and services aligned with existing module boundaries

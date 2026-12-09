@@ -12,6 +12,9 @@ import PathfindingWindow from './PathfindingWindow.jsx';
 import PathfindingViewModel from './PathfindingViewModel.js';
 import appEvents from '../service/appEvents.js';
 import InheritanceRiskWindow from './InheritanceRiskWindow.jsx';
+import RecommendationWindow from './RecommendationWindow.jsx';
+import RecommendationViewModel from './RecommendationViewModel.js';
+import hfAccountStore from '../store/hfAccountStore.js';
 
 // 将组件类型映射到一个对象中，方便查找
 const windowContentMap = {
@@ -24,6 +27,8 @@ const windowContentMap = {
   'license-report-global': LicenseReportWindow,
   'compliance-stats': ComplianceStatsWindow,
   'insight-list-window': NodeListView,
+  'hf-recommendation-window': RecommendationWindow,
+  'hf-recommendations': RecommendationWindow,
   
   // --- 修复点：确保 id 和 class 都能匹配到组件 ---
   'inheritance-risk-window': InheritanceRiskWindow, // 匹配 viewModel.class
@@ -43,16 +48,25 @@ function windowCollectionView(x) {
   x.componentDidMount = function () {
     windowCollectionModel.on('changed', update);
     appEvents.showPathfindingWindow.on(showPathfindingWindow);
+    appEvents.showRecommendationWindow.on(showRecommendationWindow);
+    if (hfAccountStore.consumePendingOpenWindow()) {
+      showRecommendationWindow();
+    }
   };
 
   x.componentWillUnmount = function() {
     windowCollectionModel.off('changed', update);
-    appEvents.showPathfindingWindow.off(showPathfindingWindow); 
+    appEvents.showPathfindingWindow.off(showPathfindingWindow);
+    appEvents.showRecommendationWindow.off(showRecommendationWindow);
   };
 
   function showPathfindingWindow() {
     appEvents.hideNodeListWindow.fire('pathfinder');
     appEvents.showNodeListWindow.fire(new PathfindingViewModel(), 'pathfinder');
+  }
+
+  function showRecommendationWindow() {
+    appEvents.showNodeListWindow.fire(new RecommendationViewModel(), 'hf-recommendations');
   }
 
   function toWindowView(viewModel, idx) {

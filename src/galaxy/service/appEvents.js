@@ -122,6 +122,8 @@ export default eventMirror([
   'showTaskTypeLegend',
   'toggleRiskHeatmap',
   'navigateBack',
+  'showRecommendationWindow',
+  'openHfLoginModal',
 ], appEvents);
 
 

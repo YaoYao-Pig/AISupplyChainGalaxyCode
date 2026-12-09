@@ -31,6 +31,8 @@ import './store/rippleAnimationStore.js';
 import TaskTypeLegend from './TaskTypeLegend.jsx';
 import EdgeTypeLegend from './EdgeTypeLegend.jsx';
 import LanguageSwitcher from './LanguageSwitcher.jsx';
+import HfAccountBar from './HfAccountBar.jsx';
+import HfLoginModal from './HfLoginModal.jsx';
 import i18n from './utils/i18n.js';
 
 var webglEnabled = require('webgl-enabled')();
@@ -64,8 +66,10 @@ function scene(x) {
           </button>
         }
         <div className='scene-toolbar'>
+          <HfAccountBar className='scene-hf-account' />
           <LanguageSwitcher className='scene-language-switcher' />
         </div>
+        <HfLoginModal />
         {x.state.showFeatureIntro && (
           <div className='feature-intro-panel'>
             <div className='feature-intro-header'>

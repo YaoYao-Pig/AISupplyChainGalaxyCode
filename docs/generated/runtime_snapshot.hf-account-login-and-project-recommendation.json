@@ -1,0 +1,52 @@
+{
+  "task": {
+    "id": "hf-account-login-and-project-recommendation",
+    "title": "hf-account-login-and-project-recommendation",
+    "goal": "Support Hugging Face OAuth and token login, combine recent in-app interactions with HF user activity and trending models for weighted recommendations without showing algorithm text in UI",
+    "constraints": [
+      "Follow AGENTS.md and docs/VIBECODING instructions",
+      "Bootstrap through AgentKit before code changes"
+    ],
+    "success_criteria": [
+      "AgentKit pipeline state persisted",
+      "Required generated docs updated"
+    ],
+    "input_sources": [
+      "AGENTS.md",
+      "configs/",
+      "docs/templates/"
+    ]
+  },
+  "state": {
+    "task_id": "hf-account-login-and-project-recommendation",
+    "status": "COMPLETED",
+    "current_phase": "planning",
+    "retries": 0,
+    "record_count": 1,
+    "evidence_count": 1,
+    "metadata": {
+      "identity": {
+        "name": "starter_agent",
+        "role": "pipeline_runtime"
+      },
+      "capabilities": [
+        "task_bootstrap",
+        "external_write"
+      ]
+    },
+    "summaries": [
+      {
+        "step_id": "hf-account-login-and-project-recommendation-step-1",
+        "content": "Task bootstrapped through AgentKit pipeline: Support Hugging Face OAuth and token login, combine recent in-app interactions with HF user activity and trending models for weighted recommendations without showing algorithm text in UI",
+        "created_at": "2026-12-09T13:43:07.680693+00:00"
+      }
+    ],
+    "evidence_refs": [
+      {
+        "path": "runtime://task_bootstrap/hf-account-login-and-project-recommendation",
+        "lines": null,
+        "note": "Repository task registered and approved for implementation entry."
+      }
+    ]
+  }
+}
