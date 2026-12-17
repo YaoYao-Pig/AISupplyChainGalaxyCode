@@ -10,15 +10,23 @@ INPUT_FILE = BASE_DIR / 'source.json'
 OUTPUT_FILE = BASE_DIR / 'output_graph.json'
 # ===========================================
 
-def convert_timestamp_to_iso(timestamp_ms):
-    """将毫秒时间戳转换为 ISO 8601"""
-    if timestamp_ms is None:
+def convert_timestamp_to_iso(timestamp):
+    """Normalize hub Unix seconds, pandas milliseconds, or ISO text to UTC."""
+    if timestamp is None or isinstance(timestamp, bool):
         return None
     try:
-        ts = float(timestamp_ms)
-        dt = datetime.fromtimestamp(ts / 1000.0, tz=timezone.utc)
-        return dt.strftime('%Y-%m-%dT%H:%M:%S.000Z')
-    except (ValueError, TypeError):
+        if isinstance(timestamp, str):
+            timestamp = timestamp.strip()
+            if 'T' in timestamp or '-' in timestamp[1:]:
+                dt = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+        value = float(timestamp)
+        seconds = value / 1000.0 if abs(value) >= 10**11 else value
+        dt = datetime.fromtimestamp(seconds, tz=timezone.utc)
+        return dt.isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+    except (ValueError, TypeError, OverflowError, OSError):
         return None
 
 def extract_license(tags):

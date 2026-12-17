@@ -3,6 +3,7 @@ import appEvents from '../service/appEvents.js';
 import findCommunities from 'ngraph.louvain';
 import createNgraph from 'ngraph.graph';
 import eventify from 'ngraph.events';
+import timelineIndex from '../utils/timelineIndex.js';
 import { isLicenseCompatible } from './licenseUtils.js'; // 确保导入这个工具函数
 export default sceneStore();
 
@@ -170,10 +171,10 @@ function sceneStore() {
       }
       
       const visibleNodeIds = new Set();
+      const times = limitDate && timelineIndex(rawData.nodeData).times;
+      const cutoff = limitDate && limitDate.getTime();
       for (let i = 0; i < rawData.nodeData.length; i++) {
-        const node = rawData.nodeData[i];
-        // 如果没有日期限制(limitDate为null)，或者节点日期在限制之前
-        if (!limitDate || (node && node.createdAt && new Date(node.createdAt) <= limitDate)) {
+        if (!times || times[i] <= cutoff) {
           visibleNodeIds.add(i);
           ngraph.addNode(i);
         }

@@ -1459,7 +1459,32 @@ a.media {
 }
 
 .timeline-slider-group {
-    flex-grow: 1; /* 让滑块区域占据剩余空间 */
+  flex: 1;
+  min-width: 0;
+}
+
+.timeline-labels span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-container .play-pause-btn {
+  flex-shrink: 0;
+}
+
+// Keep the temporary keyboard hint clear of the current date and scrubber.
+.timeline-container ~ .toast-notification {
+  bottom: 96px;
+}
+
+@media (max-width: 660px) {
+  .timeline-container {
+    left: 8px;
+    right: 8px;
+    padding: 10px;
+    gap: 8px;
+  }
+  .timeline-labels { font-size: 11px; }
 }
 
 .edge-type-legend {

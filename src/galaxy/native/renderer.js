@@ -1,6 +1,7 @@
 // src/galaxy/native/renderer.js
 
 import unrender from 'unrender';
+import timelineIndex from '../utils/timelineIndex.js';
 window.THREE = unrender.THREE;
 
 import eventify from 'ngraph.events';
@@ -56,6 +57,8 @@ function sceneRenderer(container) {
   var renderer, positions, graphModel, touchControl;
   var hitTest, lastHighlight, lastHighlightSize, cameraPosition;
   var lineView, links, lineViewNeedsUpdate;
+  let timeBase = null;
+  let timelineCutoff = null;
   var queryUpdateId = setInterval(updateQuery, 200);
 
   let highlightedNeighbors = new Set();
@@ -206,7 +209,7 @@ function showTaskTypeView() {
         // *** 交互优化：将隐藏的节点缩小，使其不干扰视线 ***
         // 注意：需要保存原始大小以便恢复，这里简化处理，假设不可见则大小设为 0
         if (!originalNodeSizes.has(i)) {
-             originalNodeSizes.set(i, sizes[i] || 30);
+             originalNodeSizes.set(i, timeBase ? timeBase.sizes[i] : (sizes[i] || 30));
         }
         sizes[i] = isVisible ? originalNodeSizes.get(i) : 0; 
     }
@@ -214,6 +217,7 @@ function showTaskTypeView() {
     view.colors(colors);
     view.sizes(sizes); // 更新尺寸
     isTaskTypeViewActive = true;
+    if (timelineCutoff !== null) applyTimelineMask(view, true);
     lineViewNeedsUpdate = true; // 确保连接线也可能需要更新
   }
 
@@ -329,55 +333,48 @@ function showTaskTypeView() {
     appEvents.focusOnArea.fire(nodeIds);
 }
 
-function handleTimelineChange(selectedDate) {
-  if (selectedDate) {
-    console.log(`[Renderer] Event 'timelineChanged' received. Filtering nodes up to date: ${selectedDate.toISOString()}`);
-  } else {
-    console.log(`[Renderer] Event 'timelineChanged' received with null. Resetting all nodes to be visible.`);
+  // Cache the active view's sizes and alpha separately from search/highlight state.
+  // Rebuild this baseline when the user changes the task filter or clears the view.
+  function applyTimelineMask(view, refresh) {
+    const colors = view.colors();
+    const sizes = view.sizes();
+    if (timelineCutoff !== null && (!timeBase || refresh)) {
+      const alpha = new Float32Array(sizes.length);
+      for (let i = 0; i < sizes.length; i++) alpha[i] = colors[i * 4 + 3];
+      timeBase = { sizes: new Float32Array(sizes), alpha };
+    }
+    if (!timeBase) return;
+    const times = timelineCutoff === null ? null :
+      timelineIndex(scene.getGraph().getRawData().nodeData).times;
+    for (let i = 0; i < sizes.length; i++) {
+      const visible = !times || times[i] <= timelineCutoff;
+      colors[i * 4 + 3] = visible ? timeBase.alpha[i] : 0;
+      sizes[i] = visible ? timeBase.sizes[i] : 0;
+    }
+    if (!times) timeBase = null;
+    view.colors(colors);
+    view.sizes(sizes);
+    lineViewNeedsUpdate = true;
+    if (lineView && lineView.linksVisible()) renderLineViewIfNeeded();
   }
 
-  const graph = scene.getGraph(); 
-  if (!renderer || !graph) {
-    console.warn('[Renderer] Timeline update stopped: Renderer or graph not ready.');
-    return;
+  function handleTimelineChange(selectedDate) {
+    if (!renderer || !scene.getGraph()) return;
+    // Clear the transient highlight before saving or restoring the visibility mask.
+    if (lastHighlight !== undefined) {
+      highlightNode(undefined);
+      clearHover();
+    }
+    timelineCutoff = selectedDate ? selectedDate.getTime() : null;
+    applyTimelineMask(renderer.getParticleView(), false);
   }
 
-  const view = renderer.getParticleView();
-  const colors = view.colors();
-  const sizes = view.sizes();
-  const nodeData = graph.getRawData().nodeData;
-
-  if (!nodeData) {
-      console.error('[Renderer] Node data is not available on the graph object.');
-      return;
+  function nearestVisible(e) {
+    const sizes = renderer.getParticleView().sizes();
+    const indices = timelineCutoff === null || !e.indexes ? e.indexes :
+      e.indexes.filter(index => sizes[index / 3] > 0);
+    return getNearestIndex(positions, indices, e.ray, 30);
   }
-
-  let visibleCount = 0;
-  for (let i = 0; i < nodeData.length; i++) {
-      const isVisible = !selectedDate || (
-          nodeData[i] && nodeData[i].createdAt && new Date(nodeData[i].createdAt) <= selectedDate
-      );
-
-      if (isVisible) visibleCount++;
-
-      const colorOffset = i * 4;
-      colors[colorOffset + 3] = isVisible ? 255 : 0; 
-    
-      if (!originalNodeSizes.has(i)) {
-          originalNodeSizes.set(i, sizes[i] || 30);
-      }
-      sizes[i] = isVisible ? originalNodeSizes.get(i) : 0;
-  }
-
-  console.log(`[Renderer] Update complete. Total visible nodes: ${visibleCount}`);
-
-  view.colors(colors);
-  view.sizes(sizes);
-  
-  if (lineView && lineView.linksVisible()) {
-      lineView.render(links, positions);
-  }
-}
 function runLicenseSimulationHandler(targetLicense) {
   if (!renderer) return;
   
@@ -564,7 +561,7 @@ function applyRiskHeatmap() {
 
   for (let i = 0; i < labels.length; i++) {
     const riskCount = riskCounts[i];
-    const baseSize = sizes[i] || 30;
+    const baseSize = timeBase ? timeBase.sizes[i] : (sizes[i] || 30);
     if (!originalNodeSizes.has(i)) {
       originalNodeSizes.set(i, baseSize);
     }
@@ -584,6 +581,7 @@ function applyRiskHeatmap() {
   view.colors(colors);
   view.sizes(sizes);
   riskHeatmapActive = true;
+  if (timelineCutoff !== null) applyTimelineMask(view, true);
   lineViewNeedsUpdate = true;
 }
 
@@ -698,6 +696,8 @@ function clearPathHighlight() {
       var input = renderer.input();
       input.on('move', clearHover);
     }
+    timeBase = null;
+    timelineCutoff = null;
     renderer.particles(positions);
     hitTest = renderer.hitTest();
     hitTest.on('over', handleOver);
@@ -764,7 +764,8 @@ function clearPathHighlight() {
     const rawData = graph ? graph.getRawData() : null;
     const positions = rawData ? rawData.positions : null;
     // 传递 isTaskViewActive，即使 positions 为 null，lineView 内部也会处理
-    lineView.render(null, positions, isTaskTypeViewActive, renderer.getParticleView().colors());
+    const view = renderer.getParticleView();
+    lineView.render(null, positions, isTaskTypeViewActive, view.colors(), view.sizes());
     lineViewNeedsUpdate = false;
   }
 
@@ -807,13 +808,13 @@ function clearPathHighlight() {
   }
 
 function handleClick(e) {
-    var nearestIndex = getNearestIndex(positions, e.indexes, e.ray, 30);
+    var nearestIndex = nearestVisible(e);
 
     // [修复代码开始] -------------------------------------------------
     // 如果当前处于 TaskView 模式 (isTaskTypeViewActive)，
     // 并且没有击中任何节点 (nearestIndex === undefined)，
     // 则忽略这次点击，避免触发 "selectNode(undefined)" 导致整个场景重置(cls)。
-    if (isTaskTypeViewActive && nearestIndex === undefined) {
+    if ((isTaskTypeViewActive || timelineCutoff !== null) && nearestIndex === undefined) {
       return;
     }
     // [修复代码结束] -------------------------------------------------
@@ -822,14 +823,14 @@ function handleClick(e) {
   }
 
   function handleDblClick(e) {
-    var nearestIndex = getNearestIndex(positions, e.indexes, e.ray, 30);
+    var nearestIndex = nearestVisible(e);
     if (nearestIndex !== undefined) {
       focusOnNode(nearestIndex/3);
     }
   }
 
   function handleOver(e) {
-    var nearestIndex = getNearestIndex(positions, e.indexes, e.ray, 30);
+    var nearestIndex = nearestVisible(e);
     highlightNode(nearestIndex);
     appEvents.nodeHover.fire({
       nodeIndex: getModelIndex(nearestIndex),
@@ -1110,7 +1111,12 @@ function handleClick(e) {
     
     const maxScaleMultiplier = 4.0; 
 
+    const sizes = renderer.getParticleView().sizes();
     clusterLabels.forEach(labelInfo => {
+      if (sizes[labelInfo.nodeId] === 0) {
+        labelInfo.sprite.visible = false;
+        return;
+      }
       const nodePosition = new THREE.Vector3(
         positions[labelInfo.nodeId * 3],
         positions[labelInfo.nodeId * 3 + 1],
@@ -1189,12 +1195,14 @@ function handleClick(e) {
     lineViewNeedsUpdate = true;
     for (var i = 0; i < colors.length/4; i++) {
       colorNode(i * 3, colors, defaultNodeColor);
+      if (timeBase) sizes[i] = timeBase.sizes[i];
       if (originalNodeSizes.has(i)) {
         sizes[i] = originalNodeSizes.get(i);
       }
     }
     view.colors(colors);
     view.sizes(sizes);
+    if (timelineCutoff !== null) applyTimelineMask(view, true);
     originalNodeSizes.clear();
 
     licenseLabels.forEach(label => renderer.scene().remove(label));
@@ -1244,6 +1252,7 @@ function handleClick(e) {
     const totalNodes = colors.length / 4;
 
     for (let i = 0; i < totalNodes; i++) {
+      if (timeBase) sizes[i] = timeBase.sizes[i];
       if (coreModelIds.has(i)) {
         colorNode(i * 3, colors, coreModelColor);
         if (!originalNodeSizes.has(i)) {
@@ -1258,6 +1267,7 @@ function handleClick(e) {
 
     view.colors(colors);
     view.sizes(sizes);
+    if (timelineCutoff !== null) applyTimelineMask(view, true);
   }
 function getCommunityColor(communityId) {
       const goldenRatioConjugate = 0.61803398875;
@@ -1376,6 +1386,7 @@ function showCommunitiesHandler(communityData) {
     appEvents.positionsDownloaded.off(setPositions);
     appEvents.linksDownloaded.off(setLinks);
     appEvents.graphDownloaded.off(createClusterLabels);
+    appEvents.timelineChanged.off(handleTimelineChange);
     appEvents.toggleRiskHeatmap.off(toggleRiskHeatmapHandler);
     if (touchControl) touchControl.destroy();
 

@@ -22,6 +22,10 @@ function request(url, options) {
     req.addEventListener("abort", transferCanceled, false);
 
     req.open('GET', url);
+    if (options.timeout) {
+      req.timeout = options.timeout;
+      req.addEventListener('timeout', transferFailed, false);
+    }
     if (options.responseType) {
       req.responseType = options.responseType;
     }

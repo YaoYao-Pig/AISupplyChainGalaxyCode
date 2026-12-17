@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "mkdir -p ./build && cp ./src/index.html ./build/ && webpack -p --config webpack.production.config.js",
+    "build": "webpack -p --config webpack.production.config.js --bail && node tools/quality/finalize-build.js",
     "start": "PORT=8081 node dev-server.js",
     "check:boundaries": "node tools/quality/check-module-boundaries.js",
     "check:vibe": "npm run check:boundaries",

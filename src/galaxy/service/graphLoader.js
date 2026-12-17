@@ -2,11 +2,16 @@
 
 import config from '../../config.js';
 import request from './request.js';
+import recoverTimeline from './timelineRecovery.js';
 import createGraph from './graph.js';
 import appEvents from './appEvents.js';
 import appConfig from '../native/appConfig.js';
 import asyncFor from 'rafor';
 import Promise from 'bluebird';
+
+// Webpack emits the binary into build/ alongside app.js. The API stays read-only.
+const utcManifest = JSON.parse(require('!!raw-loader!../../../hf-data/timeline/manifest.json'));
+const utcUrl = require('!!file-loader?name=timeline-[hash].bin!../../../hf-data/timeline/created_at.bin');
 
 export default loadGraph;
 
@@ -18,7 +23,7 @@ function loadGraph(name, progress) {
   var manifestEndpoint = config.dataUrl + name;
   var galaxyEndpoint = manifestEndpoint;
 
-  var manifest;
+  var manifest, version, timelineReady;
 
   return loadManifest()
     .then(loadPositions)
@@ -50,7 +55,7 @@ function loadGraph(name, progress) {
         complianceData: complianceData // 传递数据
       };
     
-      return createGraph(graphData);
+      return timelineReady.then(utcSeconds => createGraph(graphData, utcSeconds));
     }
 
   function loadManifest() {
@@ -83,7 +88,7 @@ function loadGraph(name, progress) {
 
   function setManifest(response) {
     manifest = response;
-    var version = getFromAppConfig(manifest) || manifest.last;
+    version = getFromAppConfig(manifest) || manifest.last;
     if (manifest.endpoint) {
       galaxyEndpoint = manifest.endpoint;
     } else {
@@ -191,6 +196,10 @@ function loadGraph(name, progress) {
 
   function setNodeData(data) {
     nodeData = data;
+    // Validate in parallel with the remaining link and compliance requests.
+    timelineReady = recoverTimeline({ name, version, labels, nodes: data }, utcManifest,
+      () => request(utcUrl, { responseType: 'arraybuffer', timeout: 30000 }),
+      window.crypto && window.crypto.subtle);
   }
 
   // --- [修复核心 3] 加载合规数据并增加防缓存机制 ---
