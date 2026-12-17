@@ -11,6 +11,7 @@ module.exports = require('maco')((x) => {
 
     x.componentWillUnmount = function() {
         timelineStore.off('changed', updateState);
+        timelineStore.hideTimeline();
     };
 
     const updateState = () => {
@@ -33,26 +34,30 @@ module.exports = require('maco')((x) => {
 
         return (
             <div className="timeline-container">
-                                <button 
-                    onClick={handlePlayPauseClick} 
+                <button
+                    onClick={handlePlayPauseClick}
                     className="play-pause-btn"
                     title={playPauseTitle}
                 >
                     {playPauseIcon}
                 </button>
-                <div className="timeline-labels">
-                    <span>{minDate}</span>
-                    <span className="current-date">{currentDate}</span>
-                    <span>{maxDate}</span>
+                <div className="timeline-slider-group">
+                    <div className="timeline-labels">
+                        <span>{minDate}</span>
+                        <span className="current-date">{currentDate}</span>
+                        <span>{maxDate}</span>
+                    </div>
+                    <input
+                        type="range"
+                        aria-label="Timeline (UTC)"
+                        aria-valuetext={currentDate}
+                        min="0"
+                        max={totalSteps - 1}
+                        value={currentIndex}
+                        onChange={handleSliderChange}
+                        className="timeline-slider"
+                    />
                 </div>
-                <input
-                    type="range"
-                    min="0"
-                    max={totalSteps - 1}
-                    value={currentIndex}
-                    onChange={handleSliderChange}
-                    className="timeline-slider"
-                />
             </div>
         );
     };

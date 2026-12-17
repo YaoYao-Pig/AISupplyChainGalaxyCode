@@ -16,7 +16,8 @@ module.exports = {
   module: {
     loaders: [{
       test: /\.jsx?$/,
-      exclude: /node_modules/,
+      // Webpack 1's UglifyJS requires ES5 even for these two dependencies.
+      exclude: /node_modules[\\/](?!(marked|ngraph\.graph)[\\/])/,
       loader: "babel-loader"
     }, {
       test: /\.md$/,

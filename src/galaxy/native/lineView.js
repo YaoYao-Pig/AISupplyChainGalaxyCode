@@ -47,7 +47,7 @@ function renderLinks(scene, THREE) {
     return linksVisible;
   }
 
-function render(links, idxToPos, isTaskView, nodeColors) { // links 参数现在实际未使用
+function render(links, idxToPos, isTaskView, nodeColors, nodeSizes) {
   if (!idxToPos) {
     console.warn("Positions data (idxToPos) is not available for rendering lines.");
     // 清除可能存在的旧边
@@ -100,7 +100,8 @@ function render(links, idxToPos, isTaskView, nodeColors) { // links 参数现在
       }
       // --- 过滤结束 ---
 
-      if (!alphas || alphas[fromId * 4 + 3] === 0 || alphas[toId * 4 + 3] === 0) {
+      if (!alphas || alphas[fromId * 4 + 3] === 0 || alphas[toId * 4 + 3] === 0 ||
+          (nodeSizes && (nodeSizes[fromId] === 0 || nodeSizes[toId] === 0))) {
         continue; // 如果任一节点不可见，则跳过这条边
      }
 
