@@ -5,6 +5,7 @@ import Promise from 'bluebird';
 import appEvents from '../service/appEvents.js';
 import hfApiClient from '../service/hfApiClient.js';
 import recommendationEngine from '../service/recommendationEngine.js';
+import classifier from '../utils/hfDomainClassifier.js';
 import scene from './sceneStore.js';
 
 const SESSION_STORAGE_KEY = 'aiscg.hf.session.v1';
@@ -12,6 +13,7 @@ const INTERACTION_PREFIX = 'aiscg.hf.interactions.v1.';
 const ANON_BUCKET = '__guest__';
 const MAX_STORED_INTERACTIONS = 120;
 const INTERACTION_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const RECOMMENDATION_LIMIT = 16;
 
 export default createHfAccountStore();
 
@@ -27,9 +29,10 @@ function createHfAccountStore() {
     recommendationsError: ''
   };
 
-  let cachedHfActivity = [];
+  let cachedHfActivity = null;
   let cachedTrendingModels = [];
   let refreshSequence = 0;
+  let pendingRefresh = null;
   let initialized = false;
   let pendingOpenWindow = false;
 
@@ -134,7 +137,7 @@ function createHfAccountStore() {
             clearPersistedSession();
             state.user = null;
             state.token = '';
-            state.recommendations = [];
+            resetRecommendations();
             emitChange();
           } else {
             refreshRecommendations(false);
@@ -172,7 +175,7 @@ function createHfAccountStore() {
     state.authLoading = false;
     state.authError = '';
     state.loginModalOpen = false;
-    cachedHfActivity = [];
+    cachedHfActivity = null;
     persistSession(user, token);
     mergeGuestInteractionsIntoUser(user.username);
     emitChange();
@@ -238,11 +241,18 @@ function createHfAccountStore() {
     state.user = null;
     state.token = '';
     state.authError = '';
-    state.recommendations = [];
-    state.recommendationsError = '';
-    cachedHfActivity = [];
+    resetRecommendations();
     emitChange();
     appEvents.hideNodeListWindow.fire('hf-recommendations');
+  }
+
+  function resetRecommendations() {
+    refreshSequence++;
+    pendingRefresh = null;
+    state.recommendations = [];
+    state.recommendationsLoading = false;
+    state.recommendationsError = '';
+    cachedHfActivity = null;
   }
 
   function getInteractionStorageKey(username) {
@@ -403,32 +413,58 @@ function createHfAccountStore() {
     return (nd && Array.isArray(nd.tags)) ? nd.tags : null;
   }
 
-  function recomputeFromCachedSources() {
-    if (!state.user) return;
+  function mapLabRecommendations(modelIds) {
+    const graph = scene.getGraph();
+    const username = state.user.username.toLowerCase();
+    const seen = new Set();
+    const items = [];
+    for (let i = 0; i < modelIds.length && items.length < RECOMMENDATION_LIMIT; i++) {
+      const name = modelIds[i];
+      if (typeof name !== 'string' || !/^\w[\w.-]*(?:\/\w[\w.-]*)?$/.test(name)) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      const nodeId = graph ? scene.getNodeIdByModelId(name) : null;
+      if (graph && nodeId == null) continue;
+
+      const info = graph ? graph.getNodeInfo(nodeId) : {};
+      const data = graph ? graph.getNodeData(nodeId) || {} : {};
+      const author = data.author || (name.indexOf('/') >= 0 ? name.split('/')[0] : '');
+      if (String(author).toLowerCase() === username) continue;
+      seen.add(key);
+      items.push({
+        key, name, author, nodeId,
+        inGalaxy: nodeId !== null,
+        tags: classifier.extractDisplayTags(data.tags, data.pipeline_tag, 3),
+        likes: Number(data.likes) || 0,
+        downloads: Number(data.downloads) || 0,
+        in: info.in || 0,
+        out: info.out || 0,
+        hfUrl: hfApiClient.getHfBaseUrl() + '/' + name
+      });
+    }
+    return items;
+  }
+
+  function computeFromCachedSources() {
     const graph = scene.getGraph();
     const graphRawData = (graph && typeof graph.getRawData === 'function') ? graph.getRawData() : null;
     const localInteractions = readInteractions(state.user.username);
 
-    state.recommendations = recommendationEngine.computeRecommendations({
+    return recommendationEngine.computeRecommendations({
       localInteractions: localInteractions,
-      hfActivity: cachedHfActivity,
+      hfActivity: cachedHfActivity || [],
       trendingModels: cachedTrendingModels,
       graphRawData: graphRawData,
       currentUsername: state.user.username,
       hfBaseUrl: hfApiClient.getHfBaseUrl(),
       timeWindowMs: INTERACTION_WINDOW_MS,
-      limit: 16
+      limit: RECOMMENDATION_LIMIT
     });
-    emitChange();
   }
 
   function syncRecommendations() {
     if (!state.user) return Promise.resolve([]);
-    if (cachedTrendingModels.length === 0) {
-      return refreshRecommendations(false);
-    }
-    recomputeFromCachedSources();
-    return Promise.resolve(state.recommendations);
+    return pendingRefresh || refreshRecommendations(false);
   }
 
   function refreshRecommendations(forceNetwork) {
@@ -441,12 +477,36 @@ function createHfAccountStore() {
     const seq = ++refreshSequence;
     state.recommendationsLoading = true;
     state.recommendationsError = '';
-    emitChange();
 
+    pendingRefresh = hfApiClient.fetchLabRecommendations(state.user.username, RECOMMENDATION_LIMIT)
+      .then(function (modelIds) {
+        if (seq !== refreshSequence) return [];
+        const items = mapLabRecommendations(modelIds);
+        return items.length ? items : loadFallbackRecommendations(forceNetwork, seq);
+      })
+      .then(function (items) {
+        if (seq === refreshSequence) state.recommendations = items;
+        return state.recommendations;
+      })
+      .catch(function (err) {
+        if (seq === refreshSequence) state.recommendationsError = err.message || 'LOAD_FAILED';
+        return state.recommendations;
+      })
+      .finally(function () {
+        if (seq !== refreshSequence) return;
+        pendingRefresh = null;
+        state.recommendationsLoading = false;
+        emitChange();
+      });
+    emitChange();
+    return pendingRefresh;
+  }
+
+  function loadFallbackRecommendations(forceNetwork, seq) {
     const username = state.user.username;
     const token = state.token;
 
-    const activityPromise = (forceNetwork || cachedHfActivity.length === 0)
+    const activityPromise = (forceNetwork || !cachedHfActivity)
       ? hfApiClient.fetchUserHfActivity(username, token, lookupLocalTagsByModelId)
       : Promise.resolve(cachedHfActivity);
 
@@ -456,34 +516,14 @@ function createHfAccountStore() {
 
     return Promise.all([activityPromise, trendingPromise])
       .then(function (results) {
-        if (seq !== refreshSequence || !state.user) return state.recommendations;
+        if (seq !== refreshSequence) return;
         cachedHfActivity = Array.isArray(results[0]) ? results[0] : [];
         cachedTrendingModels = Array.isArray(results[1]) ? results[1] : [];
-
-        const graph = scene.getGraph();
-        const graphRawData = (graph && typeof graph.getRawData === 'function') ? graph.getRawData() : null;
-        const localInteractions = readInteractions(username);
-
-        state.recommendations = recommendationEngine.computeRecommendations({
-          localInteractions: localInteractions,
-          hfActivity: cachedHfActivity,
-          trendingModels: cachedTrendingModels,
-          graphRawData: graphRawData,
-          currentUsername: username,
-          hfBaseUrl: hfApiClient.getHfBaseUrl(),
-          timeWindowMs: INTERACTION_WINDOW_MS,
-          limit: 16
-        });
-        state.recommendationsLoading = false;
-        emitChange();
-        return state.recommendations;
+      }, function (err) {
+        if (seq === refreshSequence) state.recommendationsError = err.message || 'LOAD_FAILED';
       })
-      .catch(function (err) {
-        if (seq !== refreshSequence) return state.recommendations;
-        state.recommendationsLoading = false;
-        state.recommendationsError = (err && err.message) ? err.message : 'LOAD_FAILED';
-        recomputeFromCachedSources();
-        return state.recommendations;
+      .then(function () {
+        return seq === refreshSequence ? computeFromCachedSources() : [];
       });
   }
 }

@@ -80,6 +80,21 @@ function requestJson(url, options) {
   });
 }
 
+function fetchLabRecommendations(username, limit) {
+  if (!config.recommendationUrl) return Promise.resolve([]);
+
+  return requestJson(config.recommendationUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, limit }),
+    timeoutMs: 2000
+  }).then(function (data) {
+    return data && Array.isArray(data.recommendations) ? data.recommendations : [];
+  }).catch(function () {
+    return [];
+  });
+}
+
 function requestPublicOrAuthJson(url, token) {
   const headers = {};
   if (token) {
@@ -628,6 +643,7 @@ export default {
   getOAuthRedirectUri: getOAuthRedirectUri,
   startOAuthLogin: startOAuthLogin,
   consumeOAuthCallbackIfPresent: consumeOAuthCallbackIfPresent,
+  fetchLabRecommendations: fetchLabRecommendations,
   fetchUserHfActivity: fetchUserHfActivity,
   fetchTrendingModels: fetchTrendingModels
 };
