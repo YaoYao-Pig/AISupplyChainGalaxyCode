@@ -1,0 +1,53 @@
+{
+  "task": {
+    "id": "hf-lab-recommendation-first",
+    "title": "HF lab recommendation first",
+    "goal": "优先尝试实验室推荐接口，在接口不可用时使用已有推荐算法，保持列表交互和图谱定位行为。",
+    "constraints": [
+      "保留工作区中已有的推荐与界面改动",
+      "不添加代码注释，不部署服务"
+    ],
+    "success_criteria": [
+      "有效远端推荐优先，失败或超时才走原算法",
+      "验证推荐分支和模块边界"
+    ],
+    "input_sources": [
+      "AGENTS.md",
+      "src/galaxy/service/",
+      "src/galaxy/store/",
+      "src/galaxy/windows/"
+    ]
+  },
+  "state": {
+    "task_id": "hf-lab-recommendation-first",
+    "status": "COMPLETED",
+    "current_phase": "planning",
+    "retries": 0,
+    "record_count": 1,
+    "evidence_count": 1,
+    "metadata": {
+      "identity": {
+        "name": "starter_agent",
+        "role": "pipeline_runtime"
+      },
+      "capabilities": [
+        "task_bootstrap",
+        "external_write"
+      ]
+    },
+    "summaries": [
+      {
+        "step_id": "hf-lab-recommendation-first-step-1",
+        "content": "Task bootstrapped through AgentKit pipeline: 优先尝试实验室推荐接口，在接口不可用时使用已有推荐算法，保持列表交互和图谱定位行为。",
+        "created_at": "2026-12-18T08:04:31.721320+00:00"
+      }
+    ],
+    "evidence_refs": [
+      {
+        "path": "runtime://task_bootstrap/hf-lab-recommendation-first",
+        "lines": null,
+        "note": "Repository task registered and approved for implementation entry."
+      }
+    ]
+  }
+}

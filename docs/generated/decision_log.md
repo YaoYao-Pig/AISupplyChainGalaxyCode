@@ -249,3 +249,14 @@
 - Step: 3
 - Decision: Combine rolling time-windowed in-app interactions with Hugging Face account activity and live Hugging Face trending models inside `recommendationEngine.js`, keeping all scoring/logic invisible in the UI.
 - Rationale: Satisfies personalized tag/domain + trending weighted recommendations while keeping the user interface clean and free of any recommendation logic explanations, weights, or score labels.
+
+## Decision Log Entry
+- Task ID: hf-lab-recommendation-first
+- Step: 1
+- Decision: COMPLETED
+- Rationale: Task bootstrapped through AgentKit pipeline: 优先尝试实验室推荐接口，在接口不可用时使用已有推荐算法，保持列表交互和图谱定位行为。
+
+## hf-lab-recommendation-first · 接口与降级
+- 用户确认服务器为 `8.159.137.183`，暂用端口 `8000`。路径暂定 `POST /recommend`，协议跟随页面。
+- 请求只包含用户名和条数。服务端按顺序返回模型 ID，前端从当前图谱读取节点、标签和统计数据。
+- 实验室请求最多等待 2 秒。有可用结果时保留其顺序，跳过 HF 活动、热榜和本地评分。请求失败或无可用 ID 时沿用原算法。
