@@ -2,6 +2,7 @@
 
 import React from 'react';
 import appEvents from './service/appEvents.js';
+import i18n from './utils/i18n.js';
 
 const maco = require('maco');
 import { isCopyleft } from './store/licenseUtils.js';
@@ -83,7 +84,8 @@ function renderNodeList(title, nodes) {
     );
 }
 
-function renderInheritanceChain(chain, onHighlightClick, onNextClick) {
+function renderInheritanceChain(selected, pinned, onHighlightClick, onNextClick) {
+    const chain = pinned ? pinned.items : selected.inheritanceChain;
     if (!Array.isArray(chain) || chain.length === 0) {
         return null;
     }
@@ -99,12 +101,19 @@ function renderInheritanceChain(chain, onHighlightClick, onNextClick) {
     return (
         <div className="sidebar-list-section">
             <div className="section-header">
-                <h4>Inheritance Chain</h4>
+                <h4>{i18n.t('chain.title')}</h4>
                 <div className="button-group">
-                    <button onClick={onHighlightClick} className="highlight-btn" title="Highlight chain in 3D view">Highlight</button>
-                    {chain.length > 1 && <button onClick={onNextClick} className="next-btn" title="Focus on next node in chain">Next</button>}
+                    <button type="button" onClick={onHighlightClick} className="highlight-btn" aria-pressed={!!pinned}>
+                        {i18n.t(pinned ? 'chain.clear' : 'chain.highlight')}
+                    </button>
+                    {(pinned ? pinned.ids : chain).length > 1 &&
+                        <button type="button" onClick={onNextClick} className="next-btn">{i18n.t('chain.next')}</button>}
                 </div>
             </div>
+            {pinned && <p className="chain-controls-hint">
+                <strong>{i18n.t('chain.direction')}</strong><br />
+                {i18n.t('chain.hint')}
+            </p>}
             <ul className="inheritance-list">
                 {
                     chain.reduce((acc, item, index) => {
@@ -113,11 +122,10 @@ function renderInheritanceChain(chain, onHighlightClick, onNextClick) {
                             acc.push(<li key={`sep-${index}`} className="branch-separator"></li>);
                         }
 
-                        // --- 这是新增的修复代码 ---
+                        const id = pinned ? pinned.byName.get(item.model) : undefined;
                         let itemClass = "chain-item";
-                        if (item.level === 0) itemClass += " current";
+                        if (pinned ? item.model === selected.name : item.level === 0) itemClass += " current";
                         if (item.isRoot) itemClass += " root";
-                        // --- 修复代码结束 ---
 
                         const isContagious = isCopyleft(item.license);
 
@@ -125,9 +133,11 @@ function renderInheritanceChain(chain, onHighlightClick, onNextClick) {
                             <li key={`item-${index}`} className={itemClass}>
                                 {item.level > 0 ? 
                                     <span className="level-indicator" style={{ paddingLeft: `${(item.level - 1) * 15}px` }}>L{item.level}</span> :
-                                    <span className="level-indicator self">Current</span>
+                                    <span className="level-indicator self">{i18n.t(pinned ? 'chain.start' : 'chain.current')}</span>
                                 }
-                                <span className="model-name">{item.model}</span>
+                                {id === undefined ? <span className="model-name">{item.model}</span> :
+                                    <button type="button" className="model-name chain-inspect"
+                                        onClick={() => appEvents.selectNode.fire(id)}>{item.model}</button>}
                                 <div className="license-and-status">
                                     {item.level > 0 && (
                                         <span className={`status-icon ${item.isCompatible ? 'compatible' : 'incompatible'}`}>
@@ -207,6 +217,11 @@ module.exports = require('maco')((x) => {
         const { selectedNode, incoming, outgoing } = data;
 
         const handleHighlightChain = () => {
+            if (data.pinnedChain) {
+                appEvents.cls.fire();
+                appEvents.focusScene.fire();
+                return;
+            }
             if (selectedNode && selectedNode.inheritanceChain) {
                 appEvents.highlightChain.fire(selectedNode.inheritanceChain);
             }
@@ -231,7 +246,7 @@ module.exports = require('maco')((x) => {
                     </div>
                     <hr />
                     
-                    {renderInheritanceChain(selectedNode.inheritanceChain, handleHighlightChain, handleNextClick)}
+                    {renderInheritanceChain(selectedNode, data.pinnedChain, handleHighlightChain, handleNextClick)}
                     
                     {renderInfoList("Region", selectedNode.regions)}
                     {renderInfoList("ArXiv", selectedNode.arxivs)}

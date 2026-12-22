@@ -9,6 +9,7 @@ export default renderLinks;
 function renderLinks(scene, THREE) {
   var linksVisible = true;
   var linkMesh;
+  var opacity = 0.5;
 
   const edgeTypeColors = {
     'BASE_MODEL': [0.2, 0.5, 1.0], // 示例：蓝色
@@ -22,6 +23,7 @@ function renderLinks(scene, THREE) {
 
   var api = {
     render: render,
+    setDimmed: setDimmed,
     toggleLinks: toggleLinks,
     linksVisible: setOrGetLinksVisible
     // 注意：我们将不在 lineView 内部进行订阅，以避免内存泄漏
@@ -29,6 +31,11 @@ function renderLinks(scene, THREE) {
   };
 
   return api;
+
+  function setDimmed(dimmed) {
+    opacity = dimmed ? 0.07 : 0.5;
+    if (linkMesh) linkMesh.material.opacity = opacity;
+  }
 
   function setOrGetLinksVisible(newValue) {
     if (newValue === undefined) {
@@ -146,7 +153,7 @@ function render(links, idxToPos, isTaskView, nodeColors, nodeSizes) {
     var material = new THREE.LineBasicMaterial({
       vertexColors: THREE.VertexColors,
       blending: THREE.AdditiveBlending,
-      opacity: 0.5, // 可以根据需要调整不透明度
+      opacity: opacity,
       transparent: true
     });
 
