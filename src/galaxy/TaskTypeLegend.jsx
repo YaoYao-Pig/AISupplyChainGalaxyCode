@@ -12,12 +12,12 @@ const TaskTypeLegend = maco((x) => {
     };
 
     const taskColors = {
-        'Multimodal': 'rgb(255, 0, 0)',
-        'Natural Language Processing': 'rgb(0, 255, 0)',
-        'Computer Vision': 'rgb(0, 0, 255)',
-        'Audio': 'rgb(255, 255, 0)',
-        'Tabular': 'rgb(255, 0, 255)',
-        'Other': 'rgb(128, 128, 128)'
+        'Multimodal': 'rgb(255, 127, 117)',
+        'Natural Language Processing': 'rgb(81, 217, 171)',
+        'Computer Vision': 'rgb(105, 162, 255)',
+        'Audio': 'rgb(255, 201, 99)',
+        'Tabular': 'rgb(197, 148, 255)',
+        'Other': 'rgb(143, 158, 181)'
     };
     const updateState = () => {
         x.setState({ enabledTypes: taskFilterStore.getEnabledTypes() });

@@ -9,7 +9,7 @@ export default renderLinks;
 function renderLinks(scene, THREE) {
   var linksVisible = true;
   var linkMesh;
-  var opacity = 0.5;
+  var opacity = 0.25;
 
   const edgeTypeColors = {
     'BASE_MODEL': [0.2, 0.5, 1.0], // 示例：蓝色
@@ -33,7 +33,7 @@ function renderLinks(scene, THREE) {
   return api;
 
   function setDimmed(dimmed) {
-    opacity = dimmed ? 0.07 : 0.5;
+    opacity = dimmed ? 0.07 : 0.25;
     if (linkMesh) linkMesh.material.opacity = opacity;
   }
 
@@ -152,8 +152,9 @@ function render(links, idxToPos, isTaskView, nodeColors, nodeSizes) {
     var geometry = new THREE.BufferGeometry();
     var material = new THREE.LineBasicMaterial({
       vertexColors: THREE.VertexColors,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       opacity: opacity,
+      depthWrite: false,
       transparent: true
     });
 
@@ -168,7 +169,8 @@ function render(links, idxToPos, isTaskView, nodeColors, nodeSizes) {
       linkMesh.material.dispose();
     }
 
-    linkMesh = new THREE.Line(geometry, material, THREE.LinePieces);// 使用 LineSegments 效率更高
+    linkMesh = new THREE.Line(geometry, material, THREE.LinePieces);
+    linkMesh.renderOrder = -1;// 使用 LineSegments 效率更高
     if (linksVisible) {
         scene.add(linkMesh);
     }

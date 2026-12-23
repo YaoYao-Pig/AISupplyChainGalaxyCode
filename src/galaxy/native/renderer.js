@@ -1,5 +1,6 @@
 // src/galaxy/native/renderer.js
 
+import {stylePoints, makeAims} from './nodeAppearance.js';
 import unrender from 'unrender';
 import timelineIndex from '../utils/timelineIndex.js';
 window.THREE = unrender.THREE;
@@ -7,7 +8,7 @@ window.THREE = unrender.THREE;
 import eventify from 'ngraph.events';
 import appEvents from '../service/appEvents.js';
 import scene from '../store/sceneStore.js';
-import getNearestIndex from './getNearestIndex.js';
+import pointInput from './pointInput.js';
 import createTouchControl from './touchControl.js';
 import createLineView from './lineView.js';
 import createChainHighlight from './chainHighlight.js';
@@ -44,7 +45,7 @@ var coreModelColor = 0x00ff00ff;
 let communityBubbles = [];
 // --- 模块作用域变量 ---
 let originalNodeSizes = new Map();
-let preHoverColors = new Map(); 
+
 
 let clusterLabels = []; 
 let clusterLabelsVisible = true;
@@ -53,7 +54,7 @@ let riskHeatmapActive = false;
 function sceneRenderer(container) {
   let chainLayer, chainControls;
   var renderer, positions, graphModel, touchControl;
-  var hitTest, lastHighlight, lastHighlightSize, cameraPosition;
+  var hitTest, lastHighlight, selectedId, aims, cameraPosition;
   var lineView, links, lineViewNeedsUpdate;
   let timeBase = null;
   let timelineCutoff = null;
@@ -121,6 +122,7 @@ function sceneRenderer(container) {
   }
 
 function showTaskTypeView() {
+    clearHover();
     if (!renderer) return;
 
     const graph = scene.getGraph();
@@ -140,11 +142,11 @@ function showTaskTypeView() {
     };
 
     const categoryColors = {
-        'Multimodal': [255, 0, 0], 
-        'Natural Language Processing': [0, 255, 0], 
-        'Computer Vision': [0, 0, 255], 
-        'Audio': [255, 255, 0], 
-        'Tabular': [255, 0, 255]  
+        'Multimodal': [255, 127, 117],
+        'Natural Language Processing': [81, 217, 171],
+        'Computer Vision': [105, 162, 255],
+        'Audio': [255, 201, 99],
+        'Tabular': [197, 148, 255]
     };
 
     const normalize = (str) => str.replace(/-/g, '').replace(/ /g, '').toUpperCase();
@@ -158,7 +160,7 @@ function showTaskTypeView() {
         const node = nodeData[i];
         
         // 默认设置为不可见/灰色
-        let finalColor = 0x808080ff; 
+        let finalColor = 0x8f9eb5ff;
         let isVisible = false;
 
         if (node && node.tags) {
@@ -197,7 +199,7 @@ function showTaskTypeView() {
                 const hasAnyMainCategory = Object.values(normalizedTaskCategories).flat().some(t => normalizedTags.includes(t));
                 if (!hasAnyMainCategory && taskFilterStore.isEnabled('Other')) {
                      isVisible = true; // Other 显示为灰色但可见
-                     finalColor = 0x808080ff;
+                     finalColor = 0x8f9eb5ff;
                 }
             }
         }
@@ -361,19 +363,12 @@ function showTaskTypeView() {
     if (!renderer || !scene.getGraph()) return;
     // Clear the transient highlight before saving or restoring the visibility mask.
     if (lastHighlight !== undefined) {
-      highlightNode(undefined);
       clearHover();
     }
     timelineCutoff = selectedDate ? selectedDate.getTime() : null;
     applyTimelineMask(renderer.getParticleView(), false);
   }
 
-  function nearestVisible(e) {
-    const sizes = renderer.getParticleView().sizes();
-    const indices = timelineCutoff === null || !e.indexes ? e.indexes :
-      e.indexes.filter(index => sizes[index / 3] > 0);
-    return getNearestIndex(positions, indices, e.ray, 30);
-  }
 function runLicenseSimulationHandler(targetLicense) {
   if (!renderer) return;
   
@@ -654,6 +649,8 @@ function clearPathHighlight() {
   }
 
   function clearHover() {
+    if (lastHighlight === undefined) return;
+    lastHighlight = undefined;
     appEvents.nodeHover.fire({
       nodeIndex: undefined,
       mouseInfo: undefined
@@ -699,11 +696,16 @@ function clearPathHighlight() {
     timeBase = null;
     timelineCutoff = null;
     renderer.particles(positions);
-    hitTest = renderer.hitTest();
-    hitTest.on('over', handleOver);
-    hitTest.on('click', handleClick);
-    hitTest.on('dblclick', handleDblClick);
-    hitTest.on('hitTestReady', adjustMovementSpeed);
+    selectedId = lastHighlight = undefined;
+    stylePoints(renderer.getParticleView());
+    if (!aims) {
+      aims = makeAims(renderer, unrender.THREE);
+    }
+    hitTest = pointInput(renderer, unrender.THREE, {
+      ready: adjustMovementSpeed, blocked: () => !!chainControls,
+      click: handleClick, doubleClick: handleDblClick,
+      hover: handleOver, clear: clearHover
+    });
   }
 
   function adjustMovementSpeed(tree) {
@@ -730,27 +732,15 @@ function clearPathHighlight() {
   }
 
   function updateSizes(outLinks, inLinks) {
-    var maxInDegree = getMaxSize(inLinks);
+    // An incoming link points from a direct derivative to its parent.
     var view = renderer.getParticleView();
     var sizes = view.sizes();
     for (var i = 0; i < sizes.length; ++i) {
       var degree = inLinks[i];
-      if (degree) {
-        sizes[i] = ((200 / maxInDegree) * degree.length + 15);
-      } else {
-        sizes[i] = 30;
-      }
+      const count = degree ? degree.length - (degree.indexOf(i) < 0 ? 0 : 1) : 0;
+      sizes[i] = 16 + 15 * Math.log(1 + count);
     }
     view.sizes(sizes);
-  }
-
-  function getMaxSize(sparseArray) {
-    var maxSize = 0;
-    for (var i = 0; i < sparseArray.length; ++i) {
-      var item = sparseArray[i];
-      if (item && item.length > maxSize) maxSize = item.length;
-    }
-    return maxSize;
   }
 
   function renderLineViewIfNeeded() {
@@ -801,45 +791,23 @@ function clearPathHighlight() {
   }
 
   function destroyHitTest() {
-    if (!hitTest) return;
-    hitTest.off('over', handleOver);
-    hitTest.off('click', handleClick);
-    hitTest.off('dblclick', handleDblClick);
-    hitTest.off('hitTestReady', adjustMovementSpeed);
+    if (hitTest) hitTest.dispose();
+    hitTest = null;
   }
 
-function handleClick(e) {
-    if (chainControls) return;
-    var nearestIndex = nearestVisible(e);
-
-    // [修复代码开始] -------------------------------------------------
-    // 如果当前处于 TaskView 模式 (isTaskTypeViewActive)，
-    // 并且没有击中任何节点 (nearestIndex === undefined)，
-    // 则忽略这次点击，避免触发 "selectNode(undefined)" 导致整个场景重置(cls)。
-    if ((isTaskTypeViewActive || timelineCutoff !== null) && nearestIndex === undefined) {
-      return;
-    }
-    // [修复代码结束] -------------------------------------------------
-
-    appEvents.selectNode.fire(getModelIndex(nearestIndex));
+  function handleClick(index) {
+    if ((isTaskTypeViewActive || timelineCutoff !== null) && index === undefined) return;
+    appEvents.selectNode.fire(getModelIndex(index));
   }
 
-  function handleDblClick(e) {
-    if (chainControls) return;
-    var nearestIndex = nearestVisible(e);
-    if (nearestIndex !== undefined) {
-      focusOnNode(nearestIndex/3);
-    }
+  function handleDblClick(index) {
+    if (index !== undefined) focusOnNode(index / 3);
   }
 
-  function handleOver(e) {
-    if (chainControls) return;
-    var nearestIndex = nearestVisible(e);
-    highlightNode(nearestIndex);
-    appEvents.nodeHover.fire({
-      nodeIndex: getModelIndex(nearestIndex),
-      mouseInfo: e
-    });
+  function handleOver(index, pointer) {
+    if (index === undefined && lastHighlight === undefined) return;
+    highlightNode(index);
+    appEvents.nodeHover.fire({nodeIndex: getModelIndex(index), mouseInfo: pointer});
   }
 
   function highlightNeighborsHandler(nodeId, isHighlight) {
@@ -847,9 +815,7 @@ function handleClick(e) {
     if (!view) return;
     const colors = view.colors();
     highlightedNeighbors.forEach(neighborId => {
-        if (neighborId * 3 !== lastHighlight) {
-            colorNode(neighborId * 3, colors, defaultNodeColor);
-        }
+        colorNode(neighborId * 3, colors, defaultNodeColor);
     });
     highlightedNeighbors.clear();
     if (isHighlight) {
@@ -866,45 +832,7 @@ function handleClick(e) {
   }
 
   function highlightNode(nodeIndex) {
-    if (!renderer) return;
-
-    const view = renderer.getParticleView();
-    const colors = view.colors();
-    const sizes = view.sizes();
-    const nodeId = nodeIndex / 3;
-
-    if (lastHighlight !== undefined) {
-      const lastNodeId = lastHighlight / 3;
-      const previousColor = preHoverColors.get(lastNodeId);
-      if (previousColor) {
-        const colorOffset = lastNodeId * 4;
-        colors[colorOffset + 0] = previousColor.r;
-        colors[colorOffset + 1] = previousColor.g;
-        colors[colorOffset + 2] = previousColor.b;
-        colors[colorOffset + 3] = previousColor.a;
-        preHoverColors.delete(lastNodeId);
-      }
-      sizes[lastNodeId] = lastHighlightSize;
-    }
-
     lastHighlight = nodeIndex;
-
-    if (lastHighlight !== undefined) {
-      const colorOffset = nodeId * 4;
-      preHoverColors.set(nodeId, {
-        r: colors[colorOffset + 0],
-        g: colors[colorOffset + 1],
-        b: colors[colorOffset + 2],
-        a: colors[colorOffset + 3]
-      });
-
-      colorNode(lastHighlight, colors, highlightNodeColor);
-      lastHighlightSize = sizes[nodeId];
-      sizes[nodeId] *= 1.5;
-    }
-
-    view.colors(colors);
-    view.sizes(sizes);
   }
 
   function highlightChainHandler(nodes) {
@@ -913,6 +841,7 @@ function handleClick(e) {
     if (!chainLayer) chainLayer = createChainHighlight(renderer, unrender.THREE);
     chainLayer.show(nodes, scene.getGraph().getRawData());
     if (!chainLayer.active()) return;
+    if (hitTest) hitTest.cancel();
     clearHover();
     chainControls = createChainControls(renderer, unrender.THREE, chainLayer,
       nodes[0].id, id => appEvents.selectNode.fire(id));
@@ -922,6 +851,8 @@ function handleClick(e) {
   }
 
   function inspectChainNode(id) {
+    selectedId = id;
+    if (aims) aims.label(id == null ? '' : (scene.getNodeInfo(id) || {}).name);
     if (chainControls && chainLayer.select(id)) chainControls.focus(id);
   }
 
@@ -988,9 +919,9 @@ function handleClick(e) {
       context.textAlign = "center";
       context.textBaseline = "middle";
 
-      context.fillStyle = isClusterLabel ? "rgba(0, 50, 100, 0.85)" : "rgba(255, 255, 255, 0.95)";
-      context.strokeStyle = isClusterLabel ? "rgba(100, 200, 255, 1.0)" : "rgba(0, 0, 0, 0.95)";
-      context.lineWidth = isClusterLabel ? 6 : 4;
+      context.fillStyle = isClusterLabel ? "rgba(10, 23, 40, 0.94)" : "rgba(255, 255, 255, 0.95)";
+      context.strokeStyle = isClusterLabel ? "rgba(118, 173, 210, 0.82)" : "rgba(0, 0, 0, 0.95)";
+      context.lineWidth = 4;
       
       roundRect(context, 0, 0, canvas.width, canvas.height, borderRadius);
 
@@ -1063,6 +994,7 @@ function handleClick(e) {
   }
 
   function updateLabelsInRenderLoop(time) {
+    if (aims) aims.update(selectedId, getModelIndex(lastHighlight), chainLayer && chainLayer.active());
     if (chainLayer && chainLayer.active()) {
       chainLayer.update(time);
       return;
@@ -1152,6 +1084,7 @@ function handleClick(e) {
   }
 
   function cls() {
+    clearHover();
     if (!renderer) return;
     var view = renderer.getParticleView();
     var colors = view.colors();
@@ -1339,6 +1272,8 @@ function showCommunitiesHandler(communityData) {
   }
 
   function destroy() {
+    destroyHitTest();
+    if (aims) { aims.dispose(); aims = null; }
     clearChainHighlight();
     if (chainLayer) chainLayer.dispose();
     appEvents.highlightChainWithData.off(highlightChainHandler);
