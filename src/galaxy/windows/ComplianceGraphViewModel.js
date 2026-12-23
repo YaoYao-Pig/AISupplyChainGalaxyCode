@@ -1,10 +1,12 @@
-// src/galaxy/windows/ComplianceGraphViewModel.js
+import i18n from '../utils/i18n.js';
 
 function ComplianceGraphViewModel(graphData) {
-    this.id = 'compliance-graph'; // 这是用于区分窗口类型的唯一ID
-    this.graph = graphData;        // 这是图表数据
-    this.title = 'License Compliance Graph';
-    this.class = 'compliance-graph-window';
-  }
-  
-  module.exports = ComplianceGraphViewModel;
+  this.id = 'compliance-graph';
+  this.graph = graphData;
+  this.class = 'compliance-graph-window';
+  if (graphData.nodes.length <= 3) this.class += ' lg-short';
+  if (!graphData.edges.length) this.class += ' lg-solo';
+  Object.defineProperty(this, 'title', {get: () => i18n.t('lineage.title')});
+}
+
+module.exports = ComplianceGraphViewModel;

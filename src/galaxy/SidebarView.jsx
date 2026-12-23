@@ -116,12 +116,7 @@ function renderInheritanceChain(selected, pinned, onHighlightClick, onNextClick)
             </p>}
             <ul className="inheritance-list">
                 {
-                    chain.reduce((acc, item, index) => {
-                        const isNewBranch = index > 0 && item.level === 1;
-                        if (isNewBranch) {
-                            acc.push(<li key={`sep-${index}`} className="branch-separator"></li>);
-                        }
-
+                    chain.map(item => {
                         const id = pinned ? pinned.byName.get(item.model) : undefined;
                         let itemClass = "chain-item";
                         if (pinned ? item.model === selected.name : item.level === 0) itemClass += " current";
@@ -129,22 +124,16 @@ function renderInheritanceChain(selected, pinned, onHighlightClick, onNextClick)
 
                         const isContagious = isCopyleft(item.license);
 
-                        acc.push(
-                            <li key={`item-${index}`} className={itemClass}>
+                        return (
+                            <li key={item.id} className={itemClass}>
                                 {item.level > 0 ? 
-                                    <span className="level-indicator" style={{ paddingLeft: `${(item.level - 1) * 15}px` }}>L{item.level}</span> :
+                                    <span className="level-indicator" title={i18n.t('lineage.minimum')}>{i18n.t('lineage.distance', {n: item.level})}</span> :
                                     <span className="level-indicator self">{i18n.t(pinned ? 'chain.start' : 'chain.current')}</span>
                                 }
                                 {id === undefined ? <span className="model-name">{item.model}</span> :
                                     <button type="button" className="model-name chain-inspect"
                                         onClick={() => appEvents.selectNode.fire(id)}>{item.model}</button>}
                                 <div className="license-and-status">
-                                    {item.level > 0 && (
-                                        <span className={`status-icon ${item.isCompatible ? 'compatible' : 'incompatible'}`}>
-                                            {item.isCompatible ? '✅' : '❌'}
-                                        </span>
-                                    )}
-
                                     {isContagious && (
                                         <div className="contagious-license-container">
                                             <span className="contagious-icon" title="This is a copyleft (viral) license.">⚠️</span>
@@ -161,8 +150,7 @@ function renderInheritanceChain(selected, pinned, onHighlightClick, onNextClick)
                                 </div>
                             </li>
                         );
-                        return acc;
-                    }, [])
+                    })
                 }
             </ul>
         </div>
@@ -178,7 +166,7 @@ function renderAnalysisSection() {
         <div className="sidebar-list-section">
             <h4>Analysis</h4>
             <button onClick={handleShowReport} className="analysis-btn">
-                Show Local Compliance Graph
+                {i18n.t('lineage.open')}
             </button>
         </div>
     );
@@ -254,8 +242,8 @@ module.exports = require('maco')((x) => {
                     {renderTagList(selectedNode.tags, activeTag)}
                     <hr />
                     
-                    {renderNodeList("Incoming Connections", incoming)}
-                    {renderNodeList("Outgoing Connections", outgoing)}
+                    {renderNodeList(i18n.t('lineage.incoming'), incoming)}
+                    {renderNodeList(i18n.t('lineage.outgoing'), outgoing)}
                     <hr />
                     {renderAnalysisSection()}
                     {renderRippleSection(selectedNode)}
