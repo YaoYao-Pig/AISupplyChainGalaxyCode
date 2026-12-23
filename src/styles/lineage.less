@@ -55,7 +55,7 @@
   .lg-scope {flex-wrap: wrap; gap: 4px 15px; font-size: 12px;}
   .lg-scope strong {color: #e0edf9; font-weight: 600; font-size: 13px;}
   .lg-notice {color: #ffd48f; cursor: help;}
-  .lg-tools {gap: 5px;}
+  .lg-tools {gap: 5px; flex-wrap: wrap;}
   .lg-tools span {color: #daebff; text-align: center; min-width: 42px; font-variant-numeric: tabular-nums;}
   .lg-tools button, .lg-trace button, .lg-trace select {
     border-radius: 6px;
@@ -147,6 +147,31 @@
   .lg-row {height: 23px; font-size: 12px;}
   .lg-row strong {font-size: 13px; font-weight: 500; flex: 1;}
   .lg-row code {max-width: 42%;}
+  .lg-jump {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex: none;
+    min-width: 74px;
+    height: 21px;
+    padding: 2px 7px;
+    border: 1px solid #385270;
+    border-radius: 5px;
+    background: #182c42;
+    color: #c6e4f8;
+    font: inherit;
+    cursor: pointer;
+  }
+  .lg-jump:hover, .lg-jump:focus {background: #254768; border-color: #80b9e2;}
+  .lg-panel[data-view="fit"] .lg-fit,
+  .lg-panel[data-view="pair"] .lg-focus,
+  .lg-panel[data-view="child"] .lg-jump-child,
+  .lg-panel[data-view="parent"] .lg-jump-parent {
+    background: #133d54;
+    color: #c5efff;
+    border-color: #58b8df;
+  }
   .lg-note {height: 23px; line-height: 23px; font-size: 12px;}
   .lg-trace, .lg-choice, .lg-steps {
     display: flex;
@@ -269,6 +294,7 @@
     .lg-legend {gap: 4px 10px;}
     .lg-detail {align-items: stretch; flex-direction: column; padding: 7px 10px; gap: 4px;}
     .lg-row {gap: 5px; height: auto; min-height: 23px; flex-wrap: wrap;}
+    .lg-jump {height: 26px;}
     .lg-row strong {overflow-wrap: anywhere; white-space: normal; font-size: 12px;}
     .lg-row code {max-width: 100%; font-size: 11px;}
     .lg-detail .lg-pair {display: flex; flex-direction: column; gap: 4px;}

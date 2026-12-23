@@ -41,8 +41,8 @@ class Readout extends React.Component {
       return <div className="lg-detail">
         <span className="lg-method">{describe(detail, this.props.hop || detail.hop)}</span>
         <div className="lg-pair">
-          {this.row(t('child'), detail.start.item)}
-          {this.row(t('parent'), detail.end.item)}
+          {this.row('child', detail.start.item)}
+          {this.row('parent', detail.end.item)}
         </div>
       </div>;
     }
@@ -57,9 +57,18 @@ class Readout extends React.Component {
     </div>;
   }
 
-  row(label, item) {
+  row(side, item) {
+    const jump = side && this.props.pinned;
+    const label = side && t(side === 'child' ? 'locateChild' : 'locateParent');
     return <div className="lg-row">
-      {label && <span>{label}</span>}
+      {jump ? <button type="button" className={'lg-jump lg-jump-' + side}
+        aria-label={label + ' · ' + item.model} title={label}
+        onClick={() => this.props.locate(side)}>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
+          <circle cx="8" cy="8" r="5"/><path d="M8 0v4m0 8v4M0 8h4m8 0h4"/>
+          <circle cx="8" cy="8" r="1" fill="currentColor"/>
+        </svg>{t(side)}
+      </button> : side && <span>{t(side)}</span>}
       <strong title={item.model}>{item.model}</strong>
       <code title={item.license}>{item.license}</code>
     </div>;
@@ -112,7 +121,8 @@ class Diagram extends React.Component {
 
   resize() {
     if (!this.port) return;
-    if (this.mode !== 'free') this.reset(this.mode === 'fit');
+    if (this.mode === 'focus' && this.state.pin) this.locate(this.state.pin, this.side);
+    else if (this.mode === 'target' || this.mode === 'fit') this.reset(this.mode === 'fit');
     else this.paint();
   }
 
@@ -125,6 +135,8 @@ class Diagram extends React.Component {
     v.x = clamp(v.x, this.map.width * v.zoom, this.port.clientWidth);
     v.y = clamp(v.y, this.map.height * v.zoom, this.port.clientHeight);
     this.world.style.transform = 'translate(' + v.x + 'px,' + v.y + 'px) scale(' + v.zoom + ')';
+    const focus = this.mode === 'focus' ? this.endpoint || 'pair' : this.mode;
+    if (this.port.parentNode.dataset.view !== focus) this.port.parentNode.dataset.view = focus;
     const density = v.zoom < 0.55 ? 'map' : v.zoom < 0.78 ? 'small' : 'detail';
     if (this.world.dataset.density !== density) {
       this.world.dataset.density = density;
@@ -144,6 +156,7 @@ class Diagram extends React.Component {
     const map = this.map;
     const scale = Math.min(1, w / map.width, h / map.height);
     this.mode = fit ? 'fit' : 'target';
+    this.beforeFocus = null;
     const zoom = fit || scale >= 0.78 ? scale : Math.min(1, w / (map.cardWidth + 30));
     const center = fit ? map.width / 2 : map.nodes[0].x;
     this.view = {zoom, x: w / 2 - center * zoom, y: Math.max(0, (h - map.height * zoom) / 2)};
@@ -157,6 +170,7 @@ class Diagram extends React.Component {
     if (x === undefined) { x = w / 2; y = h / 2; }
     this.view = { x: x - (x - v.x) * next / v.zoom, y: y - (y - v.y) * next / v.zoom, zoom: next };
     this.mode = 'free';
+    this.beforeFocus = null;
     this.paint();
   }
 
@@ -184,6 +198,7 @@ class Diagram extends React.Component {
         if (!this.moved) this.port.setPointerCapture(e.pointerId);
         this.moved = true;
         this.mode = 'free';
+        this.beforeFocus = null;
         this.view.x = this.drag.left + dx;
         this.view.y = this.drag.top + dy;
         this.paint();
@@ -196,6 +211,7 @@ class Diagram extends React.Component {
   }
 
   prepare(graph, folded) {
+    this.beforeFocus = null;
     this.visible = folded.size ? visibleGraph(graph, folded) : graph;
     this.map = layout(this.visible);
     this.nodes = new Map(this.map.nodes.map(n => [n.item.id, n]));
@@ -233,7 +249,15 @@ class Diagram extends React.Component {
 
   clear() {
     this.inspect(null, true);
-    this.setState({pin: null});
+    const saved = this.beforeFocus;
+    this.beforeFocus = null;
+    this.setState({pin: null}, () => {
+      if (!saved) return;
+      if (saved.mode !== 'free') return this.reset(saved.mode === 'fit');
+      this.mode = 'free';
+      this.view = saved.view;
+      this.paint();
+    });
   }
 
   fold(id) {
@@ -294,6 +318,7 @@ class Diagram extends React.Component {
     const step = edge ? clicked : showFirst && path.length > 1 ? 1 : 0;
     const pin = {id, path, routes, branch, selected, step, edge: edge || null};
     this.inspect(null, true);
+    if (!showFirst) this.releaseFocus();
     this.setState({pin}, () => {
       if (showFirst) this.locate(pin);
     });
@@ -314,6 +339,7 @@ class Diagram extends React.Component {
     const pin = this.state.pin;
     if (!pin || i < 1 || i >= pin.path.length) return;
     const next = Object.assign({}, pin, {step: i, edge: null});
+    if (!move) this.releaseFocus();
     this.setState({pin: next}, () => { if (move) this.locate(next); });
   }
 
@@ -324,17 +350,34 @@ class Diagram extends React.Component {
     return this.edges.get(pin.path[i-1] + ':' + pin.path[i]);
   }
 
-  locate(pin) {
+  releaseFocus() {
+    // A direct click pins the item under the pointer without moving the map.
+    if (this.mode !== 'focus') return;
+    this.mode = 'free';
+    this.paint();
+  }
+
+  locate(pin, side) {
     const item = this.current(pin);
+    if (!item) return;
     const a = item.start || item, b = item.end || item;
     const v = this.view, w = this.port.clientWidth, h = this.port.clientHeight;
-    if (this.mode === 'fit') return;
-    const spanX = Math.abs(a.x - b.x) + this.map.cardWidth + 36;
-    const spanY = Math.abs(a.y - b.y) + this.map.cardHeight + 36;
-    const zoom = Math.min(w / spanX, h / spanY, Math.max(1, v.zoom));
-    this.view = {zoom, x: w/2 - (a.x + b.x) * zoom/2,
-      y: h/2 - (a.y + b.y + this.map.cardHeight) * zoom/2};
-    this.mode = 'free';
+    if (!w || !h) return;
+    if (!this.beforeFocus) this.beforeFocus = {mode: this.mode, view: v};
+    const width = this.map.cardWidth + 36, height = this.map.cardHeight + 36;
+    const preferred = Math.max(1, this.beforeFocus.view.zoom);
+    const pairZoom = Math.min(w / (Math.abs(a.x - b.x) + width),
+      h / (Math.abs(a.y - b.y) + height), preferred);
+    // A distant parent can be dozens of columns away. Keep the upstream
+    // card readable and expose both ends in the fixed readout.
+    this.side = side;
+    this.endpoint = side || (pairZoom < 0.86 ? 'parent' : null);
+    const single = this.endpoint === 'child' ? a : this.endpoint === 'parent' ? b : null;
+    const zoom = single ? Math.min(w / width, h / height, preferred) : pairZoom;
+    const cx = single ? single.x : (a.x + b.x) / 2;
+    const cy = (single ? single.y : (a.y + b.y) / 2) + this.map.cardHeight / 2;
+    this.view = {zoom, x: w / 2 - cx * zoom, y: h / 2 - cy * zoom};
+    this.mode = 'focus';
     this.paint();
   }
 
@@ -481,12 +524,14 @@ class Diagram extends React.Component {
           <button type="button" aria-label={t('zoomOut')} onClick={() => this.zoom(0.8)}>−</button>
           <span ref={r => {this.percent = r;}} />
           <button type="button" aria-label={t('zoomIn')} onClick={() => this.zoom(1.25)}>+</button>
-          <button type="button" onClick={() => this.reset(true)}>{t('fit')}</button>
+          <button type="button" className="lg-fit" onClick={() => this.reset(true)}>{t(pin ? 'overview' : 'fit')}</button>
           <button type="button" onClick={() => this.reset(false)}>{t('home')}</button>
+          {pin && detail && detail.start && <button type="button" className="lg-focus"
+            onClick={() => this.locate(pin)}>{t('focusHop')}</button>}
         </div>
       </div>
       {this.controls()}
-      <div className="lg-port" ref={r => {this.port = r;}} onMouseLeave={() => this.inspect(null)}
+      <div className="lg-port" tabIndex={-1} ref={r => {this.port = r;}} onMouseLeave={() => this.inspect(null)}
           onClickCapture={e => {if (this.moved && e.detail) e.stopPropagation();}}
           onClick={e => {
             if (e.target === this.port || e.target === this.world || e.target.tagName.toLowerCase() === 'svg') this.clear();
@@ -504,7 +549,8 @@ class Diagram extends React.Component {
         <span className="lg-root-key">{t('target')}</span><span className="lg-rule-key">{t('source')}</span>
         {pin && <span className="lg-active-key">{t(pin.step ? 'pinnedHint' : 'selected')}</span>}
       </div>}
-      <Readout pinned={detail} hop={pin && pin.step} target={map.nodes[0]} empty={!this.props.graph.edges.length} ref={r => {this.readout = r;}}/>
+      <Readout pinned={detail} hop={pin && pin.step} target={map.nodes[0]} locate={side => this.locate(pin, side)}
+        empty={!this.props.graph.edges.length} ref={r => {this.readout = r;}}/>
     </div>;
   }
 }
