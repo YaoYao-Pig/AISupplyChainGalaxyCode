@@ -86,6 +86,8 @@
   }
   .lg-port:active {cursor: grabbing;}
   .lg-world {position: absolute; top: 0; left: 0; transform-origin: 0 0;}
+  // Measure the viewport before laying out the graph in its initial density.
+  .lg-world:not([data-density]) {display: none;}
   .lg-world svg {display: block; overflow: visible;}
   .lg-node {
     position: absolute;

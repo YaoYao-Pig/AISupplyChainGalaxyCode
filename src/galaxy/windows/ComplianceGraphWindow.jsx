@@ -1,3 +1,4 @@
+import LineageEdges from './LineageEdges.jsx';
 import React from 'react';
 import i18n from '../utils/i18n.js';
 import layout from '../utils/lineageLayout.js';
@@ -102,6 +103,11 @@ class Diagram extends React.Component {
       this.prepare(next.graph, new Set());
       this.setState({folded: new Set(), pin: null});
     }
+  }
+
+  shouldComponentUpdate(next, state) {
+    return next.graph !== this.props.graph || next.language !== this.props.language ||
+      state.folded !== this.state.folded || state.pin !== this.state.pin;
   }
 
   componentDidUpdate(previous) {
@@ -214,6 +220,10 @@ class Diagram extends React.Component {
     this.beforeFocus = null;
     this.visible = folded.size ? visibleGraph(graph, folded) : graph;
     this.map = layout(this.visible);
+    this.cards = new Map();
+    this.menu = null;
+    this.methods = new Set();
+    this.visible.edges.forEach(e => e.method.split(' / ').forEach(m => this.methods.add(m)));
     this.nodes = new Map(this.map.nodes.map(n => [n.item.id, n]));
     this.edges = new Map(this.map.edges.map(e => [keyOf(e.item), e]));
     this.direct = this.map.nodes[0].outgoing.map(e => e.item.target);
@@ -381,24 +391,25 @@ class Diagram extends React.Component {
     this.paint();
   }
 
-  key(e, action) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      action();
+  menuGroups() {
+    const language = i18n.getLanguage();
+    if (!this.menu || this.menu.language !== language) {
+      const groups = [true, false].map(rule => {
+        const members = this.map.nodes.slice(1).filter(n => !!n.item.rules.length === rule);
+        const label = rule ? 'sourceGroup' : 'modelGroup';
+        return members.length ? <optgroup key={label} label={t(label)}>
+          {members.map(n => <option key={n.item.id} value={n.item.id}>{n.item.model}</option>)}
+        </optgroup> : null;
+      });
+      this.menu = {language, groups};
     }
+    return this.menu.groups;
   }
 
   controls() {
     const {folded, pin} = this.state;
     const all = this.props.graph;
     if (!all.edges.length) return null;
-    const options = this.map.nodes.slice(1);
-    const group = (rule, label) => {
-      const members = options.filter(n => !!n.item.rules.length === rule);
-      return members.length ? <optgroup label={t(label)}>
-        {members.map(n => <option key={n.item.id} value={n.item.id}>{n.item.model}</option>)}
-      </optgroup> : null;
-    };
     const length = pin ? pin.path.length - 1 : 0;
     const match = pin && pin.routes.find(r => r.length === pin.path.length && r.every((id,i) => pin.path[i] === id));
     const canFold = pin && this.expandable.has(pin.id);
@@ -406,10 +417,10 @@ class Diagram extends React.Component {
       <label className="lg-choice">
         <span>{t('trace')}</span>
         <select aria-label={t('trace')} className="lg-destination" value={pin ? pin.id : ''}
-            disabled={!options.length}
+            disabled={this.map.nodes.length < 2}
             onChange={e => e.target.value === '' ? this.clear() : this.choose(Number(e.target.value), null, null, true)}>
           <option value="">{t('choose')}</option>
-          {group(true, 'sourceGroup')}{group(false, 'modelGroup')}
+          {this.menuGroups()}
         </select>
       </label>
       {pin && (pin.routes.length > 1 || !match && pin.routes.length > 0) &&
@@ -430,15 +441,12 @@ class Diagram extends React.Component {
         {t(folded.has(pin.id) ? 'unfold' : 'fold')}</button>}
       {pin && <button type="button" className="lg-clear" onClick={() => this.clear()}>{t('clear')}</button>}
       {folded.size > 0 && <button type="button" className="lg-expand" title={t('hidden',
-        {n:all.nodes.length-options.length-1,e:all.edges.length-this.map.edges.length})}
+        {n:all.nodes.length-this.map.nodes.length,e:all.edges.length-this.map.edges.length})}
         onClick={() => this.fold(null)}>{t('expandAll')} · {folded.size}</button>}
     </div>;
   }
   renderNode(n) {
     const item = n.item, map = this.map, pin = this.state.pin;
-    const split = item.model.indexOf('/');
-    const owner = split < 0 ? '' : item.model.slice(0, split);
-    const title = item.model.slice(split + 1);
     const current = pin && this.current(pin);
     const active = pin && (current === n || current.start === n || current.end === n);
     const inBranch = pin && (pin.step ? pin.selected.nodes : pin.branch.nodes).has(item.id);
@@ -447,13 +455,26 @@ class Diagram extends React.Component {
       (pin && !inBranch && !active ? ' muted' : '') +
       (pin && pin.selected.nodes.has(item.id) ? ' on-path' : '') +
       (active ? ' inspected' : '') + (folded ? ' folded' : '');
+    const pressed = !!pin && pin.id === item.id;
+    const cached = this.cards.get(item.id);
+    const language = i18n.getLanguage();
+    if (cached && cached.language === language && cached.pressed === pressed) {
+      if (cached.kind !== kind) {
+        cached.kind = kind;
+        cached.card = React.cloneElement(cached.card, {className: 'lg-node' + kind});
+      }
+      return cached.card;
+    }
+    const split = item.model.indexOf('/');
+    const owner = split < 0 ? '' : item.model.slice(0, split);
+    const title = item.model.slice(split + 1);
     const style = {left: n.x - map.cardWidth / 2, top: n.y, width: map.cardWidth, height: map.cardHeight};
     const choose = () => this.choose(item.id);
-    return <div key={item.id} className={'lg-node' + kind} style={style} data-id={item.id}
+    const card = <div key={item.id} className={'lg-node' + kind} style={style} data-id={item.id}
         onMouseEnter={() => this.inspect(n)} onMouseLeave={() => this.inspect(null)}>
       <button type="button" className="lg-card-body"
           title={[item.model,t('license') + ' · ' + item.license].concat(item.rules).join('\n')}
-          aria-label={item.model + ' · ' + item.license} aria-pressed={!!pin && pin.id === item.id}
+          aria-label={item.model + ' · ' + item.license} aria-pressed={pressed}
           onClick={choose} onFocus={() => this.inspect(n)}>
         <span className="lg-owner"><span>{role(item)}</span><small>{owner}</small></span>
         <strong>{title}</strong>
@@ -465,48 +486,22 @@ class Diagram extends React.Component {
           aria-label={t(folded ? 'unfold' : 'fold') + ' · ' + item.model}
           onClick={() => this.fold(item.id)}>{folded ? '+' : '−'}</button>}
     </div>;
+    this.cards.set(item.id, {kind, language, pressed, card});
+    return card;
   }
 
-  renderEdge(e) {
-    const pin = this.state.pin, key = keyOf(e.item);
-    const current = pin && this.current(pin) === e;
-    const onPath = pin && pin.selected.edges.has(key);
-    const inBranch = pin && !pin.step && pin.branch.edges.has(key);
-    const kind = current ? ' inspected' : onPath ? ' on-path' : pin ? (inBranch ? ' related' : ' muted') : '';
-    const hop = onPath ? pin.path.indexOf(e.item.target) : e.hop;
+  edgeLabels(e, hop) {
     const short = this.map.narrow || e.item.method.includes(' / ');
     const code = methodName(e.item.method, true);
     const text = short ? (hop ? hop + ' · ' : '') + (code.length > 4 ? '…' : code) : describe(e, hop);
-    const width = this.map.narrow ? 48 : 124;
     const title = e.start.item.model + ' → ' + e.end.item.model + ' · ' + describe(e, hop);
-    const choose = () => this.pinEdge(e);
-    return <g className={'lg-edge' + kind} key={key}
-        data-from={e.item.source} data-to={e.item.target} data-method={e.item.method}
-        tabIndex={0} role="button" aria-label={title} aria-pressed={!!current}
-        onClick={choose} onKeyDown={event => this.key(event, choose)}
-        onMouseEnter={() => this.inspect(e)} onMouseLeave={() => this.inspect(null)}>
-      <title>{title}</title>
-      <path className="lg-stroke lg-detailed" d={e.path}/>
-      <path className="lg-stroke lg-simple" d={e.overview}/>
-      <path className="lg-arrow" d={e.arrow}/>
-      <path className="lg-hit lg-detailed" d={e.path}/>
-      <path className="lg-hit lg-simple" d={e.overview}/>
-      {e.showLabel && <g className="lg-badge" transform={'translate(' + e.labelX + ' ' + e.labelY + ')'}>
-        <rect x={-width / 2} y="-10" rx="9" width={width} height="20"/>
-        <text textAnchor="middle" y="4">{text}</text>
-      </g>}
-    </g>;
+    return {title, text};
   }
 
   render() {
     const map = this.map, graph = this.visible, pin = this.state.pin;
     const detail = pin && this.current(pin);
-    const ordered = pin ? map.edges.slice().sort((a,b) => {
-      const priority = e => e === detail ? 2 : pin.selected.edges.has(keyOf(e.item)) ? 1 : 0;
-      return priority(a) - priority(b);
-    }) : map.edges;
-    const methods = new Set();
-    graph.edges.forEach(e => e.method.split(' / ').forEach(m => methods.add(m)));
+    const methods = this.methods;
     return <div className="lg-panel" onKeyDown={e => {if (e.key === 'Escape') this.clear();}}>
       <div className="lg-toolbar">
         <div className="lg-scope">
@@ -537,9 +532,9 @@ class Diagram extends React.Component {
             if (e.target === this.port || e.target === this.world || e.target.tagName.toLowerCase() === 'svg') this.clear();
           }}>
         <div className="lg-world" ref={r => {this.world = r;}} style={{width: map.width, height: map.height}}>
-          <svg width={map.width} height={map.height} role="group" aria-label={i18n.t('chain.direction')}>
-            {ordered.map(e => this.renderEdge(e))}
-          </svg>
+          <LineageEdges map={map} pin={pin} current={detail} language={i18n.getLanguage()}
+            direction={i18n.t('chain.direction')} labels={(edge, hop) => this.edgeLabels(edge, hop)}
+            choose={edge => this.pinEdge(edge)} inspect={item => this.inspect(item)}/>
           {map.nodes.map(n => this.renderNode(n))}
         </div>
       </div>
@@ -558,5 +553,5 @@ class Diagram extends React.Component {
 export default function ComplianceGraphWindow(props) {
   const graph = props.viewModel.graph;
   if (!graph || !graph.nodes.length) return null;
-  return <Diagram graph={graph} key={graph.nodes[0].id}/>;
+  return <Diagram graph={graph} language={i18n.getLanguage()} key={graph.nodes[0].id}/>;
 }
