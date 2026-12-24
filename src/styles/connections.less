@@ -1,0 +1,50 @@
+.sidebar-connections {
+  .connection-search {position: relative;}
+  .connection-filter {
+    box-sizing: border-box;
+    width: 100%;
+    height: 31px;
+    padding: 0 32px 0 9px;
+    background: #101925;
+    border: 1px solid #364b65;
+    color: #e4f1ff;
+    border-radius: 6px;
+    font-size: 13px;
+    &::placeholder {color: #9aaec6;}
+  }
+  .connection-pages {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 7px 0 3px;
+  }
+  .connection-range {
+    margin-right: auto;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: #b9cce3;
+  }
+  .connection-tools button {
+    padding: 0;
+    height: 26px;
+    width: 26px;
+    border-radius: 5px;
+    border: 1px solid #344b65;
+    background: #1b2b40;
+    color: #e4f1ff;
+    font: 18px/1 Arial, sans-serif;
+    cursor: pointer;
+    &:hover:enabled {background: #254768; border-color: #6698bd;}
+    &:disabled {opacity: .42; cursor: default;}
+    &.connection-clear {
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      background: transparent;
+      border-color: transparent;
+      color: #b9cce3;
+    }
+  }
+  .connection-tools :focus-visible {outline: 2px solid #8acbff; outline-offset: 1px;}
+  .sidebar-list .no-connections {color: #99abc0;}
+}

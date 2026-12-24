@@ -4,7 +4,6 @@ import scene from '../store/sceneStore.js';
 import DegreeWindowViewModel from './degreeWindowViewModel.js';
 import getBaseNodeViewModel from '../store/baseNodeViewModel.js';
 import eventify from 'ngraph.events';
-import resolveNodeLicense from '../utils/resolveNodeLicense.js';
 
 const degreeWindowId = 'degree';
 
@@ -62,14 +61,9 @@ function nodeDetailsStore() {
 
     const nodesToHighlight = chain
         .map(item => {
-            const nodeId = scene.getNodeIdByModelId(item.model);
-            if (nodeId === undefined) return null;
-            const nodeData = graph.getNodeData(nodeId);
-            const compliance = typeof graph.getComplianceDetails === 'function'
-              ? graph.getComplianceDetails(nodeId)
-              : null;
-            const license = resolveNodeLicense(nodeData, compliance);
-            return { id: nodeId, license: license };
+            const id = Number.isInteger(item.id) ? item.id : scene.getNodeIdByModelId(item.model);
+            if (id === undefined) return null;
+            return { id, license: item.license };
         })
         .filter(node => node !== null);
 
@@ -83,6 +77,11 @@ function nodeDetailsStore() {
 
   eventify(api);
   return api;
+
+  function neighbors(nodeId, direction) {
+    // Drop self-references, as in the topology used by the lineage window.
+    return scene.getConnected(nodeId, direction).filter(node => node.id !== nodeId);
+  }
 
   function updateDetails(nodeId) {
     // Inspecting another member must not replace the path or recenter the camera.
@@ -106,8 +105,8 @@ function nodeDetailsStore() {
       if (nodeInfo) {
         sidebarData = {
           selectedNode: getBaseNodeViewModel(nodeId),
-          incoming: scene.getConnected(nodeId, 'in'),
-          outgoing: scene.getConnected(nodeId, 'out')
+          incoming: neighbors(nodeId, 'in'),
+          outgoing: neighbors(nodeId, 'out')
         };
       }
     }
