@@ -92,6 +92,8 @@ export default eventMirror([
    'activeTagChanged',
    'highlightChain',
    'highlightChainWithData',
+   // Native renderer -> node details: ordered model IDs on highlight, null on exit.
+   'chainHighlightChanged',
    'focusOnArea',
    'focusNextInChain',
    'cameraMoved',
