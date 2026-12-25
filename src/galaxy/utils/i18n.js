@@ -122,6 +122,8 @@ const translations = {
     'hf.rec.empty': 'No projects available right now.',
     'hf.rec.loginPrompt': 'Sign in with your Hugging Face account to view recommended projects.',
     'hf.rec.locateInGalaxy': 'Locate',
+    'hf.rec.jumpToSelected': 'Jump to Galaxy Position',
+    'hf.rec.graphLoading': 'Waiting for Galaxy graph...',
     'hf.rec.openOnHf': 'HF ↗',
     'hf.rec.inGalaxyBadge': '3D',
     'hf.rec.openWindow': 'Open Recommendations Window'
@@ -233,7 +235,9 @@ const translations = {
     'hf.error.generic': '登录失败：{message}',
     'hf.rec.empty': '暂无可展示的项目。',
     'hf.rec.loginPrompt': '登录 Hugging Face 账号后即可查看推荐项目。',
-    'hf.rec.locateInGalaxy': '定位节点',
+    'hf.rec.locateInGalaxy': '跳转定位',
+    'hf.rec.jumpToSelected': '跳转到星系位置',
+    'hf.rec.graphLoading': '等待星系图加载...',
     'hf.rec.openOnHf': 'HF ↗',
     'hf.rec.inGalaxyBadge': '3D',
     'hf.rec.openWindow': '打开推荐项目窗口'

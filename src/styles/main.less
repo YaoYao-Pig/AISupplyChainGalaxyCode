@@ -3063,9 +3063,18 @@ a.media {
 }
 
 .hf-recommendation-window {
-  width: 520px;
-  max-width: 92vw;
-  transform: translate(-50%, -50%);
+  top: 76px;
+  left: 96px;
+  width: 500px;
+  max-width: calc(100vw - 32px);
+  transform: none;
+}
+
+@media (max-width: 768px) {
+  .hf-recommendation-window {
+    top: 64px;
+    left: 10px;
+  }
 }
 
 .hf-rec-window-content {
@@ -3153,6 +3162,38 @@ a.media {
   background: rgba(76, 132, 209, 0.14);
   border-color: rgba(108, 159, 227, 0.28);
   transform: translateY(-1px);
+}
+
+.hf-rec-row.is-selected {
+  background: rgba(46, 125, 255, 0.18);
+  border-color: rgba(88, 152, 255, 0.68);
+  box-shadow: 0 0 0 1px rgba(88, 152, 255, 0.25) inset;
+}
+
+.hf-rec-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hf-rec-selected-label {
+  min-width: 0;
+  flex: 1;
+  color: #dce8ff;
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hf-rec-jump-btn {
+  flex-shrink: 0;
+  padding: 9px 16px;
 }
 
 .hf-rec-row-main {
@@ -3305,6 +3346,16 @@ a.media {
 
 .hf-sidebar-preview-item:hover {
   background: rgba(76, 132, 209, 0.16);
+}
+
+.hf-sidebar-preview-item.is-selected {
+  background: rgba(46, 125, 255, 0.2);
+  border-color: rgba(88, 152, 255, 0.65);
+}
+
+.hf-sidebar-jump-btn {
+  margin-top: 6px;
+  width: 100%;
 }
 
 .hf-sidebar-preview-name {

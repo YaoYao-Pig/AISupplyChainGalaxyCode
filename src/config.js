@@ -1,7 +1,7 @@
 export default {
   dataUrl: 'http://localhost:9090/',
   hfBaseUrl: 'https://huggingface.co',
-  recommendationUrl: '//8.159.137.183:8000/recommend',
+  recommendationUrl: 'https://ai-supplychain.x-lab.info/recommend',
   hfOAuthClientId: ''
   //dataUrl: '/api/'
 };

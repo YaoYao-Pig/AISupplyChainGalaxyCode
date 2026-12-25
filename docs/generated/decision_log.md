@@ -251,6 +251,13 @@
 - Rationale: Satisfies personalized tag/domain + trending weighted recommendations while keeping the user interface clean and free of any recommendation logic explanations, weights, or score labels.
 
 ## Decision Log Entry
+- Task ID: hf-account-login-and-project-recommendation
+- Step: 4
+- Decision: Propagate live Hugging Face trending heat onto loaded Galaxy graph nodes and add explicit selection state plus a dedicated "Jump to Galaxy Position" button in `RecommendationWindow` and `LeftSidebarView`.
+- Rationale: Ensures every recommended item corresponds to an actual 3D node in the loaded galaxy snapshot and lets users select any recommendation and fly directly to its 3D coordinates without the window obscuring the viewport center.
+
+
+## Decision Log Entry
 - Task ID: hf-lab-recommendation-first
 - Step: 1
 - Decision: COMPLETED
@@ -260,3 +267,9 @@
 - 用户确认服务器为 `8.159.137.183`，暂用端口 `8000`。路径暂定 `POST /recommend`，协议跟随页面。
 - 请求只包含用户名和条数。服务端按顺序返回模型 ID，前端从当前图谱读取节点、标签和统计数据。
 - 实验室请求最多等待 2 秒。有可用结果时保留其顺序，跳过 HF 活动、热榜和本地评分。请求失败或无可用 ID 时沿用原算法。
+
+## essp-recommend-public-integration · 公网接入
+
+原前端采用 IP 与独立端口。现有站点使用 HTTPS 域名下的 /recommend，开发分支同步使用该域名。线上保留服务失效后本地降级，访问请求只包含用户名和条数。
+
+训练主机生成可匹配线上图谱的排序快照，公网节点按账号查询，无需在站点上加载神经网络。历史推荐算法、节点跳转事件及用户已有界面改动均予以保留。

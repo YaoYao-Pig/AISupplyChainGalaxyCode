@@ -1,0 +1,82 @@
+{
+  "task": {
+    "id": "essp-recommend-public-integration",
+    "title": "ESSP 推荐服务与现有站点联调",
+    "goal": "在现有推荐入口使用实际 ESSP 模型，沿用用户名和数量的请求约定，保留本地降级与三维定位。",
+    "constraints": [
+      "不传递登录令牌，不覆盖现有界面改动，不在站点保存原始交互和模型权重。"
+    ],
+    "success_criteria": [
+      "HTTPS 推荐、预检、异常降级、图谱 ID 和服务延迟均经实测。"
+    ],
+    "input_sources": [
+      "AGENTS.md",
+      "configs/",
+      "docs/templates/"
+    ]
+  },
+  "state": {
+    "task_id": "essp-recommend-public-integration",
+    "status": "COMPLETED",
+    "current_phase": "verification",
+    "retries": 0,
+    "record_count": 1,
+    "evidence_count": 5,
+    "metadata": {
+      "identity": {
+        "name": "starter_agent",
+        "role": "pipeline_runtime"
+      },
+      "capabilities": [
+        "task_bootstrap",
+        "external_write"
+      ],
+      "implementation": {
+        "checks": [
+          "boundaries",
+          "build-node18",
+          "pytest",
+          "offline-contract",
+          "live-contract",
+          "ui-fixture"
+        ],
+        "published": "https://ai-supplychain.x-lab.info/recommend",
+        "uses_real_hf_login": false
+      }
+    },
+    "summaries": [
+      {
+        "step_id": "essp-recommend-public-integration-step-1",
+        "content": "Task bootstrapped through AgentKit pipeline: 在现有推荐入口使用实际 ESSP 模型，沿用用户名和数量的请求约定，保留本地降级与三维定位。",
+        "created_at": "2026-12-25T19:15:50.758560+00:00"
+      }
+    ],
+    "evidence_refs": [
+      {
+        "path": "runtime://task_bootstrap/essp-recommend-public-integration",
+        "lines": null,
+        "note": "Repository task registered and approved for implementation entry."
+      },
+      {
+        "path": "src/config.js",
+        "lines": null,
+        "note": "HTTPS recommendation URL"
+      },
+      {
+        "path": "webpack.production.config.js",
+        "lines": null,
+        "note": "Production ES5 transformer rule"
+      },
+      {
+        "path": "tools/quality/check-essp-recommendations.js",
+        "lines": null,
+        "note": "Network-backed contract smoke test"
+      },
+      {
+        "path": "docs/generated/handoff_note.md",
+        "lines": null,
+        "note": "Deployment, validation and rollback"
+      }
+    ]
+  }
+}
