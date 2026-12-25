@@ -149,6 +149,7 @@ function help(x) {
   }
 
   function handlewheel(e) {
+    if (e.target && e.target.closest && e.target.closest('.graph-full-size.chain-active')) return;
     // only show when used on scene
     if (e.target && e.target.nodeName === 'CANVAS') {
       helpWasShown = false;

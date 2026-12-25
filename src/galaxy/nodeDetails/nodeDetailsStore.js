@@ -4,7 +4,6 @@ import scene from '../store/sceneStore.js';
 import DegreeWindowViewModel from './degreeWindowViewModel.js';
 import getBaseNodeViewModel from '../store/baseNodeViewModel.js';
 import eventify from 'ngraph.events';
-import resolveNodeLicense from '../utils/resolveNodeLicense.js';
 
 const degreeWindowId = 'degree';
 
@@ -16,29 +15,40 @@ function nodeDetailsStore() {
   let sidebarData = null;
   let lastSelectedNodeId = null;
   let chainFocusIndex = -1;
+  let pinnedChain = null;
 
   const api = {
     getSelectedNode: getSelectedNode,
-    getSidebarData: () => sidebarData,
+    getSidebarData: () => sidebarData && pinnedChain ?
+      Object.assign({}, sidebarData, {pinnedChain}) : sidebarData,
   };
 
   appEvents.selectNode.on(updateDetails);
   appEvents.showDegree.on(updateDegreeDetails);
   appEvents.focusNextInChain.on(focusNextInChain);
+  appEvents.chainHighlightChanged.on(ids => {
+    chainFocusIndex = -1;
+    pinnedChain = ids && sidebarData ? {
+      ids,
+      items: sidebarData.selectedNode.inheritanceChain,
+      byName: new Map(ids.map(id => [scene.getNodeInfo(id).name, id]))
+    } : null;
+    api.fire('changed');
+  });
 
   function focusNextInChain() {
     if (!sidebarData || !sidebarData.selectedNode || !sidebarData.selectedNode.inheritanceChain) return;
 
-    const chain = sidebarData.selectedNode.inheritanceChain;
+    const chain = pinnedChain ? pinnedChain.ids : sidebarData.selectedNode.inheritanceChain;
     if (chain.length === 0) return;
 
     chainFocusIndex = (chainFocusIndex + 1) % chain.length;
 
     const nextNodeInChain = chain[chainFocusIndex];
-    const nextNodeId = scene.getNodeIdByModelId(nextNodeInChain.model);
+    const nextNodeId = pinnedChain ? nextNodeInChain : scene.getNodeIdByModelId(nextNodeInChain.model);
 
     if (nextNodeId !== undefined) {
-        console.log(`Focusing on next in chain (index ${chainFocusIndex}): ${nextNodeInChain.model}`);
+        if (pinnedChain) appEvents.selectNode.fire(nextNodeId);
         appEvents.focusOnNode.fire(nextNodeId, false);
     }
   }
@@ -51,14 +61,9 @@ function nodeDetailsStore() {
 
     const nodesToHighlight = chain
         .map(item => {
-            const nodeId = scene.getNodeIdByModelId(item.model);
-            if (nodeId === undefined) return null;
-            const nodeData = graph.getNodeData(nodeId);
-            const compliance = typeof graph.getComplianceDetails === 'function'
-              ? graph.getComplianceDetails(nodeId)
-              : null;
-            const license = resolveNodeLicense(nodeData, compliance);
-            return { id: nodeId, license: license };
+            const id = Number.isInteger(item.id) ? item.id : scene.getNodeIdByModelId(item.model);
+            if (id === undefined) return null;
+            return { id, license: item.license };
         })
         .filter(node => node !== null);
 
@@ -73,9 +78,16 @@ function nodeDetailsStore() {
   eventify(api);
   return api;
 
+  function neighbors(nodeId, direction) {
+    // Drop self-references, as in the topology used by the lineage window.
+    return scene.getConnected(nodeId, direction).filter(node => node.id !== nodeId);
+  }
+
   function updateDetails(nodeId) {
-    chainFocusIndex = -1;
-    if (lastSelectedNodeId !== null && nodeId !== lastSelectedNodeId) {
+    // Inspecting another member must not replace the path or recenter the camera.
+    chainFocusIndex = pinnedChain ? pinnedChain.ids.indexOf(nodeId) : -1;
+    const inspecting = chainFocusIndex >= 0;
+    if (!inspecting && lastSelectedNodeId !== null && nodeId !== lastSelectedNodeId) {
         appEvents.highlightNeighbors.fire(lastSelectedNodeId, false);
         appEvents.activeTagChanged.fire(null);
         appEvents.cls.fire();
@@ -84,17 +96,17 @@ function nodeDetailsStore() {
     if (nodeId === undefined || nodeId === null) {
       sidebarData = null;
     } else {
-      appEvents.focusOnNode.fire(nodeId, false);
+      if (!inspecting) appEvents.focusOnNode.fire(nodeId, false);
 
-      if (nodeId !== lastSelectedNodeId) {
+      if (!inspecting && nodeId !== lastSelectedNodeId) {
          appEvents.highlightNeighbors.fire(nodeId, true);
       }
       const nodeInfo = scene.getNodeInfo(nodeId);
       if (nodeInfo) {
         sidebarData = {
           selectedNode: getBaseNodeViewModel(nodeId),
-          incoming: scene.getConnected(nodeId, 'in'),
-          outgoing: scene.getConnected(nodeId, 'out')
+          incoming: neighbors(nodeId, 'in'),
+          outgoing: neighbors(nodeId, 'out')
         };
       }
     }

@@ -24,8 +24,8 @@ import appEvents from './service/appEvents.js';
 import Minimap from './Minimap.jsx';
 import ComplianceGraphViewModel from './windows/ComplianceGraphViewModel.js';
 import complianceStore from './store/licenseComplianceStore.js';
-import { isLicenseCompatible } from './store/licenseUtils.js';
-import getBaseNodeViewModel from './store/baseNodeViewModel.js';
+import sceneStore from './store/sceneStore.js';
+import { withMethods } from './utils/upstreamGraph.js';
 import TimelineView from './TimelineView.jsx';
 import './store/rippleAnimationStore.js';
 import TaskTypeLegend from './TaskTypeLegend.jsx';
@@ -210,71 +210,10 @@ function scene(x) {
         return;
     }
 
-    const selectedNode = sidebarData.selectedNode;
-    const outgoing = sidebarData.outgoing;
-    const addedNodeIds = new Set();
-    const nodes = [];
-    const edges = [];
-    let edgeCounter = 0;
-
-    const addNode = function (node) {
-        if (!addedNodeIds.has(node.id)) {
-            nodes.push(node);
-            addedNodeIds.add(node.id);
-        }
-    };
-
-    if (selectedNode.inheritanceChain && selectedNode.inheritanceChain.length > 0) {
-        const chain = selectedNode.inheritanceChain;
-
-        chain.forEach(function (item) {
-            addNode({
-                id: item.model,
-                label: item.model,
-                color: item.level === 0 ? '#4CAF50' : (item.isRoot ? '#f44336' : '#2196F3')
-            });
-        });
-
-        for (let i = 0; i < chain.length - 1; i++) {
-            const child = chain[i];
-            const parent = chain[i + 1];
-
-            edges.push({
-                id: `e${edgeCounter++}`,
-                source: child.model,
-                target: parent.model,
-                type: 'arrow',
-                fromLicense: child.license,
-                toLicense: parent.license,
-                isValue: isLicenseCompatible(child.license, parent.license)
-            });
-        }
-    }
-
-    if (outgoing && outgoing.length > 0) {
-        outgoing.forEach(function (childNodeInfo) {
-            const childViewModel = getBaseNodeViewModel(childNodeInfo.id);
-
-            addNode({
-                id: childViewModel.name,
-                label: childViewModel.name,
-                color: '#FF9800'
-            });
-
-            edges.push({
-                id: `e${edgeCounter++}`,
-                source: selectedNode.name,
-                target: childViewModel.name,
-                type: 'arrow',
-                fromLicense: selectedNode.license,
-                toLicense: childViewModel.license,
-                isValue: isLicenseCompatible(childViewModel.license, selectedNode.license)
-            });
-        });
-    }
-
-    const localGraphData = { nodes: nodes, edges: edges };
-    const viewModel = new ComplianceGraphViewModel(localGraphData);
+    const graph = sceneStore.getGraph();
+    const upstream = sidebarData.selectedNode.upstream;
+    if (!graph || !upstream || !upstream.nodes.length) return;
+    const viewModel = new ComplianceGraphViewModel(withMethods(upstream, graph.getRawData()));
 
     appEvents.showNodeListWindow.fire(viewModel, viewModel.id);
   }

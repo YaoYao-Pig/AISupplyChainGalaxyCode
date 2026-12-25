@@ -3,11 +3,13 @@ import eventify from 'ngraph.events';
 
 import appEvents from '../service/appEvents.js';
 import scene from './sceneStore.js';
-import getBaseNodeViewModel from './baseNodeViewModel.js';
+import i18n from '../utils/i18n.js';
+
 
 export default hoverStore();
 
 function hoverStore() {
+  let last = null;
   var store = {};
   eventify(store);
 
@@ -16,37 +18,45 @@ function hoverStore() {
   return store;
 
   function prepareViewModelAndNotifyConsumers(hoverDetails) {
-    var hoverTemplate = null;
-    if (hoverDetails.nodeIndex !== undefined) {
-      var viewModel = createViewModel(hoverDetails);
-      hoverTemplate = createDefaultTemplate(viewModel);
+    const id = hoverDetails.nodeIndex;
+    const graph = scene.getGraph();
+    if (id == null || !graph) {
+      if (last) store.fire('changed', null);
+      last = null;
+      return;
     }
-
-    store.fire('changed', hoverTemplate);
-  }
-
-  function createViewModel(model) {
-    if (model === null) throw new Error('Model is not expected to be null');
-
-    var hoverViewModel = getBaseNodeViewModel(model.nodeIndex);
-    hoverViewModel.left = model.mouseInfo.x;
-    hoverViewModel.top = model.mouseInfo.y;
-
-    return hoverViewModel;
+    const {x,y} = hoverDetails.mouseInfo;
+    const language = i18n.getLanguage();
+    // Only the selected model needs its license and ancestry resolved.
+    if (!last || last.id !== id || last.graph !== graph) {
+      const data = graph.getRawData();
+      const count = list => list ? list.length - (list.indexOf(id) < 0 ? 0 : 1) : 0;
+      last = {id, graph, name:data.labels[id],
+        children:count(data.inLinks[id]), parents:count(data.outLinks[id])};
+    } else if (last.left === x && last.top === y && last.language === language) {
+      return;
+    }
+    last.left = x;
+    last.top = y;
+    last.language = language;
+    store.fire('changed', createDefaultTemplate(last));
   }
 }
 
 function createDefaultTemplate(viewModel) {
-  var style = {
-    left: viewModel.left + 20,
-    top: viewModel.top - 35
+  const zh = i18n.getLanguage() === 'zh';
+  const left = viewModel.left > window.innerWidth - 365;
+  const below = viewModel.top < 90;
+  const style = {
+    left: viewModel.left + (left ? -18 : 18),
+    top: viewModel.top + (below ? 14 : -14),
+    transform: 'translate(' + (left ? '-100%' : '0') + ',' + (below ? '0' : '-100%') + ')'
   };
-
   return (
-      <div style={style} className='node-hover-tooltip'>
-        {viewModel.name}
-        <span className='in-degree'>{viewModel.inDegree}</span>
-        <span className='out-degree'>{viewModel.outDegree}</span>
-      </div>
-    );
+    <div style={style} className="node-hover-tooltip">
+      <strong>{viewModel.name}</strong>
+      <span>{zh ? '直接衍生' : 'Direct derivatives'} <b>{viewModel.children}</b></span>
+      <span>{zh ? '父模型' : 'Parents'} <b>{viewModel.parents}</b></span>
+    </div>
+  );
 }

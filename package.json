@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "mkdir -p ./build && cp ./src/index.html ./build/ && webpack -p --config webpack.production.config.js",
+    "build": "webpack -p --config webpack.production.config.js --bail && node tools/quality/finalize-build.js",
     "start": "PORT=8081 node dev-server.js",
     "check:boundaries": "node tools/quality/check-module-boundaries.js",
     "check:vibe": "npm run check:boundaries",
@@ -74,6 +74,7 @@
     "react-router": "^1.0.3",
     "style-loader": "^0.12.2",
     "three.orientation": "^1.1.0",
+    "yaot": "git+https://github.com/anvaka/yaot.git",
     "unrender": "git+https://github.com/anvaka/unrender.git",
     "url-loader": "^0.5.5",
     "vis-network": "^9.1.13",

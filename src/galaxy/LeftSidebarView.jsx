@@ -205,7 +205,7 @@ module.exports = require('maco')((x) => {
     let communitiesToRender;
 
     if (timelineState.enabled && timelineState.currentDate) {
-      const date = new Date(timelineState.currentDate);
+      const date = timelineState.allDates[timelineState.currentIndex];
       communitiesToRender = scene.calculateCommunitiesForDate(date);
     } else {
       communitiesToRender = scene.getCommunities();

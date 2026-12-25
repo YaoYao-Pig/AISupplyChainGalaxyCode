@@ -3,10 +3,10 @@
 import linkFinder from './edgeFinder.js';
 export default graph;
 
-function graph(rawGraphLoaderData) {
+function graph(rawGraphLoaderData, utcSeconds) {
   const { labels, outLinks, inLinks, positions, nodeData, linkTypes, linkData, complianceData } = rawGraphLoaderData;
   const empty = [];
-  const normalizedNodeData = normalizeNodeData(nodeData, Array.isArray(labels) ? labels.length : 0);
+  const normalizedNodeData = normalizeNodeData(nodeData, Array.isArray(labels) ? labels.length : 0, utcSeconds);
 
   function findLinks(from, to) {
     return linkFinder(from, to, outLinks, inLinks, labels);
@@ -148,9 +148,13 @@ function graph(rawGraphLoaderData) {
   }
 }
 
-function normalizeNodeData(nodeData, expectedLength) {
+function normalizeNodeData(nodeData, expectedLength, utcSeconds) {
+  function normalize(record, index) {
+    const createdAt = utcSeconds ? utcSeconds.getUint32(index * 4, true) : record && record.createdAt;
+    return normalizeNodeRecord(record, createdAt);
+  }
   if (Array.isArray(nodeData)) {
-    return nodeData.map(normalizeNodeRecord);
+    return nodeData.map(normalize);
   }
 
   const normalized = new Array(expectedLength || 0);
@@ -164,13 +168,13 @@ function normalizeNodeData(nodeData, expectedLength) {
     if (index >= normalized.length) {
       normalized.length = index + 1;
     }
-    normalized[index] = normalizeNodeRecord(nodeData[key]);
+    normalized[index] = normalize(nodeData[key], index);
   });
 
   return normalized;
 }
 
-function normalizeNodeRecord(record) {
+function normalizeNodeRecord(record, createdAt) {
   if (!record || typeof record !== 'object') return record;
 
   return {
@@ -178,7 +182,7 @@ function normalizeNodeRecord(record) {
     license: firstValue(record.license),
     license_name: firstValue(record.license_name),
     fixed_license: firstValue(record.fixed_license),
-    createdAt: normalizeDateValue(record.createdAt),
+    createdAt: normalizeDateValue(createdAt),
     lastModified: normalizeDateValue(record.lastModified),
     tags: Array.isArray(record.tags) ? record.tags : []
   };
@@ -195,21 +199,14 @@ function normalizeDateValue(value) {
   const first = firstValue(value);
   if (first === null || first === undefined || first === '') return null;
 
-  if (typeof first === 'number') {
-    return new Date(first).toISOString();
-  }
-
   const text = String(first).trim();
   if (!text) return null;
-
-  if (/^\d+$/.test(text)) {
-    const numeric = Number(text);
-    if (!Number.isNaN(numeric)) {
-      const millis = text.length <= 10 ? numeric * 1000 : numeric;
-      return new Date(millis).toISOString();
-    }
+  let parsed;
+  if (typeof first === 'number' || /^-?\d+(\.\d+)?$/.test(text)) {
+    const value = Number(first);
+    parsed = new Date(Math.abs(value) < 1e11 ? value * 1000 : value);
+  } else {
+    parsed = new Date(text);
   }
-
-  const parsed = new Date(text);
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }

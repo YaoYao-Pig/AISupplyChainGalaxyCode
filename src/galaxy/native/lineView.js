@@ -9,6 +9,7 @@ export default renderLinks;
 function renderLinks(scene, THREE) {
   var linksVisible = true;
   var linkMesh;
+  var opacity = 0.25;
 
   const edgeTypeColors = {
     'BASE_MODEL': [0.2, 0.5, 1.0], // 示例：蓝色
@@ -22,6 +23,7 @@ function renderLinks(scene, THREE) {
 
   var api = {
     render: render,
+    setDimmed: setDimmed,
     toggleLinks: toggleLinks,
     linksVisible: setOrGetLinksVisible
     // 注意：我们将不在 lineView 内部进行订阅，以避免内存泄漏
@@ -29,6 +31,11 @@ function renderLinks(scene, THREE) {
   };
 
   return api;
+
+  function setDimmed(dimmed) {
+    opacity = dimmed ? 0.07 : 0.25;
+    if (linkMesh) linkMesh.material.opacity = opacity;
+  }
 
   function setOrGetLinksVisible(newValue) {
     if (newValue === undefined) {
@@ -47,7 +54,7 @@ function renderLinks(scene, THREE) {
     return linksVisible;
   }
 
-function render(links, idxToPos, isTaskView, nodeColors) { // links 参数现在实际未使用
+function render(links, idxToPos, isTaskView, nodeColors, nodeSizes) {
   if (!idxToPos) {
     console.warn("Positions data (idxToPos) is not available for rendering lines.");
     // 清除可能存在的旧边
@@ -100,7 +107,8 @@ function render(links, idxToPos, isTaskView, nodeColors) { // links 参数现在
       }
       // --- 过滤结束 ---
 
-      if (!alphas || alphas[fromId * 4 + 3] === 0 || alphas[toId * 4 + 3] === 0) {
+      if (!alphas || alphas[fromId * 4 + 3] === 0 || alphas[toId * 4 + 3] === 0 ||
+          (nodeSizes && (nodeSizes[fromId] === 0 || nodeSizes[toId] === 0))) {
         continue; // 如果任一节点不可见，则跳过这条边
      }
 
@@ -144,8 +152,9 @@ function render(links, idxToPos, isTaskView, nodeColors) { // links 参数现在
     var geometry = new THREE.BufferGeometry();
     var material = new THREE.LineBasicMaterial({
       vertexColors: THREE.VertexColors,
-      blending: THREE.AdditiveBlending,
-      opacity: 0.5, // 可以根据需要调整不透明度
+      blending: THREE.NormalBlending,
+      opacity: opacity,
+      depthWrite: false,
       transparent: true
     });
 
@@ -160,7 +169,8 @@ function render(links, idxToPos, isTaskView, nodeColors) { // links 参数现在
       linkMesh.material.dispose();
     }
 
-    linkMesh = new THREE.Line(geometry, material, THREE.LinePieces);// 使用 LineSegments 效率更高
+    linkMesh = new THREE.Line(geometry, material, THREE.LinePieces);
+    linkMesh.renderOrder = -1;// 使用 LineSegments 效率更高
     if (linksVisible) {
         scene.add(linkMesh);
     }
