@@ -48,6 +48,8 @@ function createHfAccountStore() {
     logout: logout,
     refreshRecommendations: refreshRecommendations,
     syncRecommendations: syncRecommendations,
+    jumpToRecommendedItem: jumpToRecommendedItem,
+    resolveNodeIdForItem: resolveNodeIdForItem,
     getConfiguredOAuthClientId: hfApiClient.getConfiguredOAuthClientId,
     getOAuthRedirectUri: hfApiClient.getOAuthRedirectUri
   };
@@ -460,6 +462,42 @@ function createHfAccountStore() {
       timeWindowMs: INTERACTION_WINDOW_MS,
       limit: RECOMMENDATION_LIMIT
     });
+  }
+
+  function resolveNodeIdForItem(item) {
+    if (!item) return null;
+    if (typeof item.nodeId === 'number' && !isNaN(item.nodeId)) {
+      return item.nodeId;
+    }
+    if (!item.name) return null;
+
+    const directId = scene.getNodeIdByModelId(item.name);
+    if (directId !== undefined && directId !== null) {
+      return directId;
+    }
+
+    const graph = scene.getGraph();
+    if (!graph || typeof graph.getRawData !== 'function') return null;
+    const raw = graph.getRawData();
+    const labels = raw && Array.isArray(raw.labels) ? raw.labels : [];
+    const targetLower = String(item.name).toLowerCase();
+
+    for (let i = 0; i < labels.length; i++) {
+      if (labels[i] && String(labels[i]).toLowerCase() === targetLower) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  function jumpToRecommendedItem(item) {
+    if (!item) return false;
+    const nodeId = resolveNodeIdForItem(item);
+    if (nodeId !== null && nodeId !== undefined) {
+      appEvents.selectNode.fire(nodeId);
+      return true;
+    }
+    return false;
   }
 
   function syncRecommendations() {

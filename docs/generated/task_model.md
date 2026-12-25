@@ -1,20 +1,15 @@
-# AISupplyChainGalaxyCode Agent Integration Task Model
+# Galaxy 推荐服务接入
 
-- Task ID: hf-lab-recommendation-first
-- Goal: 优先尝试实验室推荐接口，在接口不可用时使用已有推荐算法，保持列表交互和图谱定位行为。
-- Current Phase: Verify
-- Status: COMPLETED
+任务 essp-recommend-public-integration 已完成，当前阶段为验证。
 
-## Think
-- 已登录用户刷新推荐时先请求实验室服务。原推荐算法和窗口交互保持不变。
-- 检查网络等待、空响应、异步结果覆盖、图谱节点定位和凭证隔离。
+## 目标与边界
 
-## Execute
-- `src/config.js` 指定推荐地址。`src/galaxy/service/hfApiClient.js` 复用 JSON 请求和超时处理。
-- `src/galaxy/store/hfAccountStore.js` 按返回顺序匹配图谱节点，将同一份结果交给侧栏和窗口。无可用结果时才加载 HF 活动与热榜并调用现有 `computeRecommendations`。
-- 窗口打开时复用正在进行的请求。新刷新或退出会使旧响应失效。没有新增事件、路由或渲染依赖。
+在 Hugging Face 账号完成身份验证后，由已有推荐面板请求 ESSP 排序，并沿用原有节点定位与本地降级。业务变更集中于 src/config.js。登录、图谱加载、渲染、账号存储及推荐窗口的既有实现保持不变。
 
-## Verify
-- AgentKit 状态检查、10 项 Python 测试、`npm run check:vibe` 和未压缩 Webpack 构建通过。
-- 模拟网络验证远端优先、超时、空响应、无效数据、缓存、乱序响应和退出。浏览器验证搜索、推荐窗口、侧栏、节点详情及 HTTP 503 兜底。
-- 生产压缩在变更前后均因 UglifyJS 解析 `marked/src/helpers.js:15` 失败。实验室服务尚未部署，未联调。
+## 数据与交互
+
+客户端只发送用户名和条数。服务返回有序模型 ID。账号 Store 依据当前图谱过滤、去重，排除账号本人的模型并保留服务端次序。点击定位后，现有 selectNode 事件同步模型详情与继承链。未匹配、接口异常或两秒超时均使用已有本地算法。
+
+## 验收
+
+已核对 HTTPS、跨域预检、图谱 ID、页面登录提示、顺序、节点定位、异常回退和退出后的旧请求。联调使用隔离的测试身份，未读真实账号令牌。生产构建使用 Node 18，按主分支的规则转译 marked 和 ngraph.graph。

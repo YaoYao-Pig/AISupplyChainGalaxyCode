@@ -23,7 +23,8 @@ module.exports = require('maco')((x) => {
     isCommunityView: false,
     isTaskTypeView: false,
     isRiskHeatmap: false,
-    hfState: hfAccountStore.getState()
+    hfState: hfAccountStore.getState(),
+    selectedRecKey: ''
   };
 
   x.componentDidMount = function() {
@@ -331,7 +332,17 @@ module.exports = require('maco')((x) => {
       );
     }
 
-    const previewItems = (hfState.recommendations || []).slice(0, 5);
+    const previewItems = (hfState.recommendations || []).slice(0, 6);
+    let selectedPreview = previewItems.length > 0 ? previewItems[0] : null;
+    if (x.state.selectedRecKey) {
+      for (let i = 0; i < previewItems.length; i++) {
+        if (previewItems[i].key === x.state.selectedRecKey) {
+          selectedPreview = previewItems[i];
+          break;
+        }
+      }
+    }
+    const canJumpSelected = selectedPreview && hfAccountStore.resolveNodeIdForItem(selectedPreview) !== null;
 
     return (
       <div className='left-sidebar-section-body'>
@@ -357,23 +368,52 @@ module.exports = require('maco')((x) => {
         {previewItems.length > 0 ? (
           <div className='hf-sidebar-preview-list'>
             {previewItems.map(function (item) {
+              const isSelected = selectedPreview && selectedPreview.key === item.key;
+              const hasNode = hfAccountStore.resolveNodeIdForItem(item) !== null;
+              const itemClass = isSelected ? 'hf-sidebar-preview-item is-selected' : 'hf-sidebar-preview-item';
+
               return (
                 <div
                   key={item.key}
-                  className='hf-sidebar-preview-item'
+                  className={itemClass}
                   onClick={function () {
-                    if (item.inGalaxy && item.nodeId !== null && item.nodeId !== undefined) {
-                      appEvents.selectNode.fire(item.nodeId);
-                    } else if (item.hfUrl && typeof window !== 'undefined') {
-                      window.open(item.hfUrl, '_blank', 'noopener,noreferrer');
-                    }
+                    x.setState({ selectedRecKey: item.key });
+                  }}
+                  onDoubleClick={function () {
+                    x.setState({ selectedRecKey: item.key });
+                    hfAccountStore.jumpToRecommendedItem(item);
                   }}
                 >
                   <span className='hf-sidebar-preview-name' title={item.name}>{item.name}</span>
-                  {item.inGalaxy ? <span className='hf-rec-galaxy-badge'>{i18n.t('hf.rec.inGalaxyBadge')}</span> : null}
+                  {hasNode ? (
+                    <button
+                      type='button'
+                      className='hf-rec-action-btn locate'
+                      onClick={function (e) {
+                        e.stopPropagation();
+                        x.setState({ selectedRecKey: item.key });
+                        hfAccountStore.jumpToRecommendedItem(item);
+                      }}
+                    >
+                      {i18n.t('hf.rec.locateInGalaxy')}
+                    </button>
+                  ) : null}
                 </div>
               );
             })}
+
+            {selectedPreview ? (
+              <button
+                type='button'
+                className='hf-primary-btn hf-sidebar-jump-btn'
+                disabled={!canJumpSelected}
+                onClick={function () {
+                  hfAccountStore.jumpToRecommendedItem(selectedPreview);
+                }}
+              >
+                {i18n.t('hf.rec.jumpToSelected')}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

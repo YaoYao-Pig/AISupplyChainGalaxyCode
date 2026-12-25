@@ -226,8 +226,54 @@ function buildUserInterestProfile(localInteractions, hfActivity, now, timeWindow
   };
 }
 
-function scoreCandidateInterest(candidate, profile) {
-  if (!profile.hasInterests) return 0;
+function buildTrendingHeatProfile(trendingModels) {
+  const rawTagScores = {};
+  const rawDomainScores = {};
+  const rawFamilyScores = {};
+  const rawAuthorScores = {};
+  let hasTrending = false;
+
+  const count = Array.isArray(trendingModels) ? trendingModels.length : 0;
+  for (let i = 0; i < count; i++) {
+    const tr = trendingModels[i];
+    if (!tr || !tr.id) continue;
+    hasTrending = true;
+
+    const rankWeight = 1 - (i / Math.max(1, count + 4)) * 0.7;
+    const tags = Array.isArray(tr.tags) ? tr.tags : [];
+    const pipelineTag = tr.pipelineTag || '';
+    const signals = classifier.extractSignalTags(tags, pipelineTag);
+    const domains = classifier.classifyDomains(tags, pipelineTag);
+    const families = classifier.extractFamilyTokens(tr.id, tags);
+
+    for (let s = 0; s < signals.length; s++) {
+      const sig = signals[s];
+      rawTagScores[sig.key] = (rawTagScores[sig.key] || 0) + rankWeight * sig.weight;
+    }
+    for (let d = 0; d < domains.length; d++) {
+      rawDomainScores[domains[d]] = (rawDomainScores[domains[d]] || 0) + rankWeight;
+    }
+    for (let f = 0; f < families.length; f++) {
+      rawFamilyScores[families[f]] = (rawFamilyScores[families[f]] || 0) + rankWeight;
+    }
+
+    const authorKey = String(tr.author || String(tr.id).split('/')[0] || '').toLowerCase();
+    if (authorKey) {
+      rawAuthorScores[authorKey] = Math.max(rawAuthorScores[authorKey] || 0, rankWeight);
+    }
+  }
+
+  return {
+    hasInterests: hasTrending,
+    tagWeights: normalizeMap(rawTagScores),
+    domainWeights: normalizeMap(rawDomainScores),
+    familyWeights: normalizeMap(rawFamilyScores),
+    authorWeights: normalizeMap(rawAuthorScores)
+  };
+}
+
+function scoreCandidateAffinity(candidate, profile) {
+  if (!profile || !profile.hasInterests) return 0;
 
   const signals = candidate.signals || classifier.extractSignalTags(candidate.tags, candidate.pipelineTag);
   const domains = candidate.domains || classifier.classifyDomains(candidate.tags, candidate.pipelineTag);
@@ -236,9 +282,9 @@ function scoreCandidateInterest(candidate, profile) {
   let tagAccum = 0;
   for (let i = 0; i < signals.length; i++) {
     const sig = signals[i];
-    const userPref = profile.tagWeights[sig.key] || 0;
-    if (userPref > 0) {
-      tagAccum += userPref * sig.weight;
+    const pref = profile.tagWeights[sig.key] || 0;
+    if (pref > 0) {
+      tagAccum += pref * sig.weight;
     }
   }
   const tagScore = 1 - Math.exp(-tagAccum * 0.85);
@@ -304,11 +350,14 @@ function computeRecommendations(options) {
     timeWindowMs,
     currentUsername
   );
+  const trendingHeatProfile = buildTrendingHeatProfile(trendingModels);
 
   const candidateMap = {};
   let maxLogPop = 1;
 
   const graphIndex = getOrBuildGraphIndex(graphRawData);
+  const hasLoadedGalaxy = !!(graphIndex && graphIndex.candidates.length > 0);
+
   if (graphIndex) {
     if (graphIndex.maxLogPop > maxLogPop) {
       maxLogPop = graphIndex.maxLogPop;
@@ -327,7 +376,6 @@ function computeRecommendations(options) {
     const lowerId = String(tr.id).toLowerCase();
     const rankScore = 1 - (t / Math.max(1, trendingCount + 4)) * 0.68;
     const rawLogPop = computeRawLogPop(tr.likes, tr.downloads, 0);
-    if (rawLogPop > maxLogPop) maxLogPop = rawLogPop;
 
     if (!candidateMap[lowerId] && graphIndex && graphIndex.lowerNameToNodeId[lowerId] !== undefined) {
       const matchedNodeId = graphIndex.lowerNameToNodeId[lowerId];
@@ -339,6 +387,8 @@ function computeRecommendations(options) {
         ? nd.tags
         : (Array.isArray(tr.tags) ? tr.tags : []);
       const mergedPipeline = nd.pipeline_tag || tr.pipelineTag || '';
+      const mergedPop = Math.max(rawLogPop, computeRawLogPop(nd.likes, nd.downloads, inDeg));
+      if (mergedPop > maxLogPop) maxLogPop = mergedPop;
 
       candidateMap[lowerId] = {
         key: lowerId,
@@ -352,7 +402,7 @@ function computeRecommendations(options) {
         pipelineTag: mergedPipeline,
         likes: Math.max(Number(nd.likes) || 0, Number(tr.likes) || 0),
         downloads: Math.max(Number(nd.downloads) || 0, Number(tr.downloads) || 0),
-        rawLogPop: Math.max(rawLogPop, computeRawLogPop(nd.likes, nd.downloads, inDeg)),
+        rawLogPop: mergedPop,
         liveTrendingNorm: rankScore,
         signals: null,
         domains: null,
@@ -375,7 +425,10 @@ function computeRecommendations(options) {
         existing.families = null;
       }
       if (rawLogPop > existing.rawLogPop) existing.rawLogPop = rawLogPop;
-    } else {
+      if (existing.rawLogPop > maxLogPop) maxLogPop = existing.rawLogPop;
+    } else if (!hasLoadedGalaxy) {
+      // Only include external non-galaxy models when the 3D galaxy graph is not loaded yet.
+      if (rawLogPop > maxLogPop) maxLogPop = rawLogPop;
       candidateMap[lowerId] = {
         key: lowerId,
         name: String(tr.id),
@@ -407,22 +460,30 @@ function computeRecommendations(options) {
     }
 
     const communityPopNorm = Math.min(1, cand.rawLogPop / maxLogPop);
-    const hotnessScore = cand.liveTrendingNorm > 0
-      ? (0.72 * cand.liveTrendingNorm + 0.28 * communityPopNorm)
-      : (0.58 * communityPopNorm);
+    let hotnessScore = 0.48 * communityPopNorm;
 
-    const interestScore = scoreCandidateInterest(cand, profile);
+    if (cand.liveTrendingNorm > 0) {
+      hotnessScore = 0.76 * cand.liveTrendingNorm + 0.24 * communityPopNorm;
+    } else if (trendingHeatProfile.hasInterests) {
+      const topicTrend = scoreCandidateAffinity(cand, trendingHeatProfile);
+      const authorKey = String(cand.author || cand.name.split('/')[0] || '').toLowerCase();
+      const authorTrend = authorKey ? (trendingHeatProfile.authorWeights[authorKey] || 0) : 0;
+      const propagatedTrend = Math.min(1, 0.78 * topicTrend + 0.22 * authorTrend);
+      hotnessScore = 0.48 * communityPopNorm + 0.30 * propagatedTrend;
+    }
 
-    if (profile.hasInterests && interestScore < 0.02 && cand.liveTrendingNorm <= 0 && communityPopNorm < 0.25) {
+    const interestScore = scoreCandidateAffinity(cand, profile);
+
+    if (profile.hasInterests && interestScore < 0.02 && cand.liveTrendingNorm <= 0 && communityPopNorm < 0.22) {
       return;
     }
-    if (!profile.hasInterests && cand.liveTrendingNorm <= 0 && communityPopNorm < 0.15) {
+    if (!profile.hasInterests && cand.liveTrendingNorm <= 0 && communityPopNorm < 0.12) {
       return;
     }
 
     const finalScore = profile.hasInterests
-      ? (0.64 * interestScore + 0.36 * hotnessScore + (cand.inGalaxy ? 0.03 : 0))
-      : (0.86 * hotnessScore + (cand.inGalaxy ? 0.14 : 0));
+      ? (0.65 * interestScore + 0.35 * hotnessScore)
+      : hotnessScore;
 
     if (finalScore <= 0) return;
 
